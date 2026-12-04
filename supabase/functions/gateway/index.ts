@@ -44,6 +44,10 @@ Deno.serve(async (request: Request) => {
   if (authorization) headers.set("authorization", authorization);
   if (input.body !== undefined) headers.set("content-type", "application/json");
   if (input.prefer) headers.set("prefer", input.prefer);
+  if (path === "/rest/v1/rpc/get_daily_map_legacy_sync" || path === "/rest/v1/rpc/save_daily_map_legacy_sync") {
+    const syncId = typeof input.body === "object" && input.body !== null ? (input.body as Record<string, unknown>).p_sync_id : null;
+    if (typeof syncId === "string" && /^[a-f0-9]{64}$/.test(syncId)) headers.set("x-daily-map-sync-id", syncId);
+  }
 
   try {
     const upstream = await fetch(upstreamUrl, {
