@@ -1,60 +1,62 @@
 # 待办思维导图：GitHub Pages + Supabase
 
-这是从 ChatGPT Sites 导出的静态网页项目。网页仍保留待办、手记、Notion 当日记录、知识流、图片粘贴、日期增删与折叠、账号登录和加密跨设备同步等功能。
+这是从 ChatGPT Sites 导出的独立部署项目，保留待办、手记、Notion 当日记录、知识流、图片粘贴、日期增删与折叠、账号登录和加密跨设备同步等功能。
 
-## 先了解
+## 当前部署信息
 
-- GitHub Pages 托管网页文件；Supabase 提供账号和同步数据库。
-- Supabase 浏览器端必须使用 **publishable key**。它是公开客户端标识，不是秘密；数据库依靠 Auth 和 RLS 隔离数据。绝不能把 Supabase secret/service-role key、GitHub 密码或个人数据放进仓库。
-- GitHub Actions 每日北京时间 06:00（UTC 前一日 22:00）重新生成当天的提示/洞见并发布页面。它不替你编造或覆盖个人待办；个人待办、手记和知识流由你编辑后经 Supabase 同步。
-- 旧站迁移备份单独交付，不在此公开仓库中。备份内的内容仍是加密数据；旧账号密码只用于在浏览器中解锁，不会写入备份或发送给 GitHub。
-- 账号注册使用 Supabase Auth 的虚拟邮箱标识（没有真实邮箱），因此需要关闭邮箱确认；此方案没有邮件找回密码功能。忘记密码会导致无法解锁已有加密同步数据。
+- GitHub 仓库：`https://github.com/Zoiiiie/TEST`
+- Supabase 项目：新加坡区域 `ap-southeast-1`
+- 静态网页由 GitHub Pages 托管；账号和同步数据库由 Supabase 提供。
+- 网页代码里只有 Supabase 项目 URL 与 Edge Function URL，没有 API key、service-role key、数据库密码或个人数据。
+- 登录请求由 Supabase Edge Function 网关转发；网关从 Supabase 运行环境读取 publishable key。数据库继续依靠 RLS 隔离账号数据。代码不使用 service-role key。
 
-## 部署
+## 首次部署步骤
 
-1. 在 Supabase 新建项目。选择靠近主要使用地点的数据区域。
+1. 在 GitHub 仓库 **Settings → Pages → Build and deployment** 中将 Source 设为 **GitHub Actions**。
 2. 在 Supabase SQL Editor 中运行 `supabase/migrations/0001_daily_map.sql` 全部内容。
-3. 在 Supabase Authentication 设置里关闭 Email confirmations。否则虚拟邮箱账号无法完成确认。
-4. 在 Project Settings → API 中复制 **Project URL** 和 **publishable key**。
-5. 在 GitHub 仓库 Settings → Secrets and variables → Actions 添加两个 Repository secrets：
-   - `SUPABASE_URL`
-   - `SUPABASE_PUBLISHABLE_KEY`
-6. 在 GitHub 仓库 Settings → Pages → Build and deployment，将 Source 设为 **GitHub Actions**。
-7. 推送到 `main` 或在 Actions 手动运行 `Publish GitHub Pages`。每日任务也会在北京时间 06:00 左右运行；GitHub 计划任务可能延迟。
-8. 首次打开网页，注册 2–32 位账号名与至少 6 位密码。手机与电脑登录相同账号后自动同步。
+3. 在 Supabase Authentication 设置里关闭 Email confirmations。此项目用用户名映射到虚拟邮箱，不会收到确认邮件。
+4. 将 `supabase/functions/gateway/index.ts` 部署为 Supabase Edge Function，函数名设为 `gateway`，关闭该函数的 JWT 网关校验（代码将用户 JWT 转发给 Supabase Auth / RLS，由上游校验）。函数地区不限。
+   - Supabase 工具连接可直接部署，或使用 Supabase CLI 从本目录部署。
+   - Supabase 运行环境自带 `SUPABASE_URL` 和 publishable keys；函数只读取 publishable key，不需要 service-role key。
+5. Edge Function 已允许 `https://zoiiiie.github.io` 以及本地预览地址。若你以后绑定自定义域名，需要把新站点的 Origin 加进 `allowedOrigins` 并重新部署函数。
+6. 在 GitHub Actions 运行 `Publish GitHub Pages`（首次推送会触发）。
+7. 打开 `https://zoiiiie.github.io/TEST/`，点“同步”注册账号。手机和电脑登录同一账号即可自动同步。
 
-## 导入旧站账号和历史记录
+## 每日更新
 
-旧站的数据以客户端 AES-GCM 加密后保存。使用单独交付的 `旧站迁移备份.json`：
+GitHub Actions 按 `0 22 * * *` UTC 运行，即北京时间次日 06:00 左右；GitHub 计划任务可能稍有延迟。它会更新当天的提示与洞见，并发布到待办页、知识流页。个人待办、手记和知识流不会被自动覆盖，仍由用户编辑并通过 Supabase 同步。
 
-1. 先完成 GitHub Pages 与 Supabase 部署。
-2. 在新网站点“同步”→“注册账号”，输入旧站相同账号名与旧站密码。
-3. 展开“导入旧网站的账号与历史数据”，选择迁移备份 JSON，再点注册。
-4. 网页在本机用旧站密码解锁旧加密密钥，并把原加密记录写进你自己的 Supabase 账号。明文密码不会写入文件。
-5. 同步成功后，在手机与电脑登录同一个新账号。保留迁移备份到确认数据无误为止。
+## 导入旧站账号与历史记录
 
-迁移备份是私有文件，不要提交到 GitHub，也不要发送给他人。它不含密码，但包含加密数据和账号标识；仍须妥善保存。
+旧站的数据以客户端 AES-GCM 加密后保存。旧账号的加密同步包已单独导出为私有迁移文件，不在公开仓库中。
+
+1. 先完成上述数据库迁移、Edge Function 部署和 GitHub Pages 发布。
+2. 在新网站点“同步”→“注册账号”，输入旧站相同账号名和旧站密码。
+3. 展开“导入旧网站的账号与历史数据”，选择单独交付的 `旧站迁移备份.json` 后注册。
+4. 浏览器会用旧站密码解锁同步密钥，并把旧加密记录导入你的 Supabase 账号。文件只在本机读取；明文密码不会写入文件或上传。
+5. 首次同步完成后，在手机与电脑登录同一新账号。数据确认无误前请保留迁移备份。
+
+迁移文件是私有资料，不要提交到 GitHub 或转发他人。备份本身不含密码，但包含加密历史数据和账号标识，仍需妥善保存。
 
 ## 本地预览
-
-直接在浏览器打开 `site/index.html` 可查看界面；Supabase 登录和跨设备同步需要完成上述配置。更稳定的本地预览方式是在项目目录运行：
 
 ```bash
 python3 -m http.server 8000 --directory site
 ```
 
-再打开 `http://localhost:8000`。
+打开 `http://localhost:8000`。登录和同步需要部署 Edge Function 并完成 SQL 迁移。
 
 ## 项目目录
 
-- `site/`：静态网页与前端代码
-- `supabase/migrations/`：账号私有数据表、RLS 策略与同步 RPC
-- `.github/workflows/pages.yml`：GitHub Pages 发布及每日 06:00 内容刷新
-- `data/daily-prompts.json`：每日提示素材
-- `scripts/`：Actions 所用的每日内容与运行配置生成脚本
+- `site/`：网页 HTML、CSS 和浏览器端 JavaScript
+- `supabase/migrations/`：账号数据表、RLS 与同步 RPC
+- `supabase/functions/gateway/`：不向网页暴露 API key 的请求网关
+- `.github/workflows/pages.yml`：Pages 部署和每天 06:00 的提示更新
+- `data/daily-prompts.json`：提示素材
+- `scripts/update-daily-content.mjs`：构建当天提示
 
-## 账号和数据说明
+## 账号与隐私
 
-当前账号登录用用户名映射到不可收件的虚拟邮箱，Supabase Auth 仍负责密码哈希验证。密码至少 6 位以兼容原站；建议使用独立且较长的密码。由于没有真实邮箱，当前实现不提供密码重置。
+账号名映射到 Supabase Auth 虚拟邮箱；当前没有真实邮箱密码找回功能。忘记密码后，如果没有仍登录的设备和可用备份，无法解锁已有同步数据。密码至少 6 位以兼容原站，建议使用独立且更长的密码。
 
-每个同步包在浏览器中使用 AES-GCM 加密后保存。`daily_map_sync` 的 RLS 仅允许登录用户读写自己的行。旧同步口令接口只接收 256 位随机口令的 SHA-256 标识，并通过限制后的 RPC 读写加密数据。Actions 只使用 publishable key，不使用 service-role key，也不访问用户私有记录。
+个人同步包在浏览器端用 AES-GCM 加密后保存。RLS 只允许登录用户读写自己的一行数据。旧个人同步口令接口通过 256 位随机口令的 SHA-256 标识访问加密包。不要在公开仓库保存迁移备份、GitHub 密码、数据库密码、publishable key 或 service-role key。

@@ -1,0 +1,5 @@
+# Private exports/backups must never enter the source repository.
+private-data/
+private-data-export*
+*.private.json
+*.zip
