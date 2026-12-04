@@ -17,7 +17,9 @@ function response(body: string, status: number, origin: string | null) {
     "vary": "Origin",
   });
   if (origin && allowedOrigins.has(origin)) headers.set("access-control-allow-origin", origin);
-  return new Response(body, { status, headers });
+  // Fetch preflights use 204, and the Fetch API forbids a response body for
+  // null-body statuses (204/205/304). Pass null so Deno does not throw.
+  return new Response(status === 204 ? null : body, { status, headers });
 }
 
 Deno.serve(async (request: Request) => {
