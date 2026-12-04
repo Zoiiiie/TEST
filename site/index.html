@@ -8,6 +8,8 @@
 .support-card{margin:0 16px 16px;padding:18px;background:#f1f3ed;border:1px solid #dfe4db;border-radius:14px}.support-head h2{margin:0;color:#35483a;font:600 19px/1.35 Georgia,"Songti SC",serif}.support-head p{margin:4px 0 12px;color:#687267;font-size:14px}.support-options{display:flex;flex-wrap:wrap;gap:7px}.support-chip{border:1px solid #d5ddd2;border-radius:999px;padding:7px 12px;background:#fbfcf9;color:#425345;font-size:14px;transition:background .15s,border-color .15s,transform .15s}.support-chip:hover{background:#e7ede4;border-color:#b9c8b9}.support-chip:active{transform:scale(.97)}.support-chip[aria-pressed=true]{background:#354d3c;color:#fff;border-color:#354d3c}.support-message{margin-top:12px;padding:13px 15px;border-left:3px solid #7d9a83;border-radius:0 9px 9px 0;background:#fbfcf8}.support-message strong{display:block;color:#35483a;font-size:16px;font-weight:650}.support-message p{margin:5px 0 0;color:#536055}.support-link{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(220px,1.2fr) auto;gap:8px;align-items:end;margin-top:14px}.support-link label{display:grid;gap:5px;color:#59655a;font-size:13px;font-weight:600}.support-link select,.support-link input{width:100%;min-width:0;border:1px solid #d5ddd2;border-radius:8px;padding:9px 10px;background:#fff;color:#343e35;font:14px system-ui,sans-serif}.support-link .btn{height:39px;background:#354d3c;color:#fff}.support-link .btn:hover{background:#273f2e}.support-link .btn:disabled{opacity:.5;cursor:not-allowed}.support-note{margin:8px 0 0;color:#727a71;font-size:12px}@media(max-width:700px){.support-card{margin:0 10px 10px;padding:14px}.support-options{gap:6px}.support-chip{padding:7px 10px;font-size:13px}.support-link{grid-template-columns:1fr;align-items:stretch}.support-link .btn{width:100%}}
 </style><link rel="stylesheet" href="workspace.css"><style>
 .daily-desk{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}.daily-sidebar{position:sticky;top:12px;min-width:0;padding:8px;background:#f1f2ed;border:1px solid #dedfd9;border-radius:9px}.daily-sidebar-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 8px;color:#586356;font-size:14px;font-weight:650}.toggle-dates{display:grid;place-items:center;width:40px;height:40px;min-width:40px;padding:0;border:1px solid #d8dfd6;border-radius:11px;background:#fbfcf9;color:#405a49;box-shadow:0 1px 2px #293b2d0d;transition:background .16s,border-color .16s,transform .16s}.toggle-dates:hover{background:#e8eee6;border-color:#c6d2c5}.toggle-dates:active{transform:scale(.96)}.toggle-dates svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}.daily-date-list{display:grid;align-content:start;gap:6px;max-height:calc(100dvh - 220px);overflow-y:auto;padding:2px}.date-nav-item{width:100%;text-align:left;background:transparent;color:#3d493e;border:0;border-radius:5px;padding:10px 12px;font-variant-numeric:tabular-nums}.date-nav-item:hover{background:#e5ebe2}.date-nav-item[aria-current=true]{background:#dde6db;color:#253e2b;font-weight:650}.daily-content{min-width:0}.daily-day{margin:0}.daily-day-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;background:#f4f5f1;border-bottom:1px solid #e4e5ed}.daily-day-heading strong{font:600 21px/1.3 Georgia,'Noto Serif',serif;font-variant-numeric:lining-nums tabular-nums}.daily-day-heading .muted{margin-left:auto}.daily-desk.dates-collapsed{grid-template-columns:48px minmax(0,1fr);gap:12px}.dates-collapsed .daily-sidebar-head{justify-content:center;padding:0}.dates-collapsed .date-list-title,.dates-collapsed .daily-date-list{display:none}@media(max-width:760px){.daily-desk{grid-template-columns:minmax(0,1fr);gap:12px}.daily-sidebar{position:static}.daily-date-list{display:flex;max-height:none;overflow-x:auto;overflow-y:hidden;white-space:nowrap;padding:2px}.date-nav-item{width:auto;flex:none;padding:8px 12px}.daily-day-heading{padding:12px}.daily-day-heading .muted{margin-left:0}.daily-desk.dates-collapsed{grid-template-columns:minmax(0,1fr);gap:12px}.dates-collapsed .daily-sidebar-head{justify-content:flex-end}.dates-collapsed .date-list-title{display:none}}
+</style><style>
+.growth-card{display:grid;gap:14px}.growth-card>.support-head h2{font:600 22px/1.35 Georgia,"Songti SC",serif}.growth-card>.support-head p{margin-bottom:0;max-width:58em}.growth-tools{display:grid;gap:12px}.growth-recommendation,.growth-tool{padding:16px;background:#fbfcf8;border:1px solid #e0e5dd;border-radius:12px}.growth-recommendation-head h3{margin:2px 0 4px;color:#35483a;font-size:17px}.growth-recommendation-head p,.growth-note{margin:4px 0 10px;color:#687267;font-size:13px}.growth-eyebrow,.growth-method-tag{display:inline-flex;color:#627565;font-size:12px;font-weight:650;letter-spacing:.03em}.growth-recommendation-body{padding:12px 14px;border-left:3px solid #7d9a83;border-radius:0 9px 9px 0;background:#f1f4ee}.growth-recommendation-body strong{display:block;color:#35483a;font-size:16px}.growth-recommendation-body p{margin:5px 0 0;color:#536055}.growth-recommendation-actions,.growth-feedback{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.growth-feedback .btn{border:1px solid #d5ddd2;background:#fff;color:#435145}.growth-methods{margin-top:10px}.growth-methods summary,.growth-tool>summary,.growth-session-history summary{cursor:pointer;color:#405545;font-weight:650}.growth-method-picker{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.growth-method-button{background:#fff;border-color:#d5ddd2;color:#405545}.growth-method-list{font-size:13px;color:#59665b}.growth-paused{color:#69756a}.growth-inline-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}.growth-inline-controls select{flex:1 1 260px}.growth-inline-controls select,.growth-question select,.growth-question textarea,.growth-woop-grid textarea{border:1px solid #d5ddd2;border-radius:8px;padding:9px 10px;background:white;color:#343e35;font:14px system-ui,sans-serif}.growth-timer{color:#354d3c;font-variant-numeric:tabular-nums}.growth-question{display:grid;gap:6px;margin:10px 0;color:#526153;font-size:13px;font-weight:600}.growth-question select,.growth-question textarea,.growth-woop-grid textarea{width:100%;font-weight:400}.growth-question textarea,.growth-woop-grid textarea{resize:vertical}.growth-quiz{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:4px 14px}.growth-quiz-result{margin:12px 0;padding:12px 14px;border-radius:9px;background:#f1f4ee;color:#425245}.growth-quiz-result p{margin:6px 0}.growth-result-title{font-weight:700}.growth-woop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:4px 12px}.growth-session-history{margin-top:12px}.growth-session-entry{margin-top:8px;padding:10px 12px;border-radius:9px;background:#f1f4ee;color:#536055}.growth-session-entry p{margin:3px 0;font-size:13px}.daily-day.light-focus .node[data-task-path]{opacity:.3;filter:grayscale(.65);transition:opacity .2s,filter .2s}.daily-day.light-focus .node[data-task-path].is-focus{opacity:1;filter:none;outline:2px solid #7d9a83;outline-offset:2px;box-shadow:0 4px 14px #354d3c20}@media(max-width:700px){.growth-card{gap:10px}.growth-recommendation,.growth-tool{padding:13px}.growth-inline-controls>*{flex:1 1 100%}.growth-quiz{grid-template-columns:1fr}}
 </style></head><body>
 <header><strong><span class="mark" aria-hidden="true">✣</span><span class="brand-name">FlowList</span></strong><nav aria-label="切换界面"><a href="index.html" aria-current="page">待办</a><a href="knowledge.html">知识流</a><a href="journal.html">手记集</a></nav><button type="button" class="share-site" id="sync-open" aria-label="设置跨设备同步" title="跨设备同步">同步</button><button type="button" class="share-site" aria-label="分享网页" title="分享网页">分享</button><span class="save-status" id="status" role="status"></span></header>
 <div class="layout">
@@ -17,7 +19,7 @@
 </main></div>
 <dialog id="delete-date-dialog"><form method="dialog"><h2>确认删除日期记录</h2><p id="delete-date-message"></p><menu><button class="btn" value="cancel" autofocus>取消</button><button class="btn danger" type="button" id="confirm-delete-date">确定删除</button></menu></form></dialog>
 <dialog id="editor"><form id="form"><h2 id="editorTitle"></h2><label id="branchField">分支类型<select id="branchType"><option value="subtask">子任务</option><option value="category">分类</option></select></label><label>名称<input id="name" maxlength="160" required></label><div id="taskFields"><label>重要程度<select id="priority"><option value="">未设置</option><option>重要且紧急</option><option>重要不紧急</option><option>紧急不重要</option><option>不紧急不重要</option><option id="legacy-priority" hidden></option></select></label><div class="time-pair"><label>开始时间<input type="time" id="time"></label><label>结束时间<input type="time" id="time-end"></label></div></div><label>备注<textarea id="notes" rows="3"></textarea></label><menu><button class="btn danger" type="button" id="remove">删除</button><button class="btn" type="button" id="cancel">取消</button><button class="btn primary" type="submit">保存</button></menu></form></dialog>
-<script src="daily-content.js?v=daily"></script><script>
+<script src="daily-content.js?v=daily"></script><script src="growth.js?v=1"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'daily-task-map-v1';
 const labels = {task:'大任务',category:'分类',subtask:'子任务'};
@@ -66,15 +68,6 @@ const extraPrompts = [
   ['', '先给问题画个轮廓。', '随手画出两个相关概念，用一条线写明它们的关系。'],
   ['', '一件事可以有几个入口。', '挑一个材料已经齐全的部分，从那里开始。']
 ];
-const supportOptions=[
-  {id:'start',label:'开始很难',lines:[['先不要求自己立刻进入状态。愿意靠近任务一点点，就已经是一个起点。','把要用的页面或材料打开，停在起点也算开始。'],['启动慢不等于能力差，有时只是第一步还不够清楚。','只写下接下来要做的一个动作，不必规划完整个任务。'],['你不需要先变得有动力，才可以开始一个很小的动作。','给这件事留两分钟，时间到后再决定要不要继续。']]},
-  {id:'imperfect',label:'担心做不好',lines:[['第一版可以只负责出现，不用一开始就达到最终质量。','先写一个粗略标题或列出三个关键词，修改留到下一轮。'],['暂时做得不完美，不等于最后做不好。过程可以边走边调整。','把“做好它”改成一个看得见的草稿或初步结果。'],['你可以先尝试，再根据反馈修正；一次尝试不是对能力的判决。','选一个低风险部分先做，看看真实情况再决定下一步。']]},
-  {id:'overload',label:'事情太多',lines:[['此刻不用同时解决所有事情。先给注意力找一个落点。','选一项最需要你本人推进的事，其他先留在清单里。'],['事情多的时候，排序本身就是进展。','写出今天必须处理的一项和可以稍后处理的一项。'],['你可以一次只面对一件事，不需要用同时忙碌证明认真。','暂时收起一个无关页面，把当前事项放在眼前。']]},
-  {id:'low-energy',label:'精力不足',lines:[['精力有限不是态度问题。可以按今天真实的状态安排今天。','选一个低耗能的小步骤；如果更需要休息，也可以先休息。'],['慢一点仍然是在照顾事情，也是在照顾自己。','把任务缩小到今天能承受的份量，剩下的留给之后。'],['你不必靠透支来证明自己在努力。','给自己安排一段明确的暂停，然后再决定是否继续。']]},
-  {id:'stuck',label:'中途卡住',lines:[['卡住说明现在需要一个新入口，不代表你不行。','写下当前最具体的一个疑问，先找它的答案。'],['暂时停顿可以帮助你看清缺少什么。','标记已完成的部分，再写下下一次从哪里接上。'],['你已经走到这里了，可以先确认现有进展，再挑一个方向。','列出一个已经确定的事实和一个仍待确认的问题。']]},
-  {id:'self-kindness',label:'有点受挫',lines:[['一次停滞不能概括你。先把发生的事和对自己的评价分开。','用对待朋友的语气，写下一句真实而温和的话。'],['受挫时先不必急着责怪自己；你可以先看清现在发生了什么。','写下目前的困难，再写一件你已经做过的努力。'],['你可以允许今天不够顺利，同时仍然保留重新选择下一步的空间。','先做一个让自己稍微安定的动作，再决定要不要继续。']]},
-  {id:'rest',label:'需要休息',lines:[['休息不必先证明自己足够辛苦。暂停本身也可以是一个选择。','为暂停留出一段明确时间，之后再决定是否继续。'],['照顾精力也是完成事情的一部分。','离开屏幕一会儿，喝水或走动，再按自己的状态选择。'],['现在先停下来，不会抹掉已经做过的努力。','记下下一次回来时的入口，然后安心休息一段时间。']]}
-];
 function profileIdentity() {
   const shared=localStorage.getItem(syncKeyName);
   if(shared)return shared;
@@ -96,56 +89,6 @@ function focusForDate(date) {
   if(window.DAILY_CONTENT?.date===date&&Array.isArray(window.DAILY_CONTENT.prompt))return window.DAILY_CONTENT.prompt;
   const prompts=date < '2026-12-03' ? focusPrompts : [...focusPrompts,...extraPrompts];
   return prompts[dailyIndex(date,'notion',prompts.length)];
-}
-function supportForDate(date){
-  const entry=reflections[date]??={};
-  const category=supportOptions.find(option=>option.id===entry.supportCategory)||supportOptions[dailyIndex(date,'support-category',supportOptions.length)];
-  return {category,line:category.lines[dailyIndex(date,'support-'+category.id,category.lines.length)]};
-}
-function renderSupport(date){
-  const panel=element('section','support-card');
-  const head=element('div','support-head');head.append(element('h2','','给自己一点支持'),element('p','','不用先做好准备，选一种最贴近此刻的情况。'));
-  const options=element('div','support-options');options.setAttribute('role','group');options.setAttribute('aria-label','选择此刻更需要的支持');
-  const message=element('div','support-message');message.setAttribute('aria-live','polite');
-  const controls=element('div','support-link');
-  const taskLabel=element('label','','想把这份支持接到一个具体待办上吗？（可选）');
-  const taskSelect=element('select');taskSelect.setAttribute('aria-label','选择一个待办');taskLabel.append(taskSelect);
-  const stepLabel=element('label','','由你来写一个愿意尝试的小步骤');
-  const stepInput=element('input');stepInput.type='text';stepInput.maxLength=160;stepInput.placeholder='写下你觉得做得到的下一步';stepLabel.append(stepInput);
-  const addStep=button('加入这条待办','btn',()=>{
-    const chosen=tasks[Number(taskSelect.value)];const title=stepInput.value.trim();
-    if(!chosen){taskSelect.focus();return;}
-    if(!title){stepInput.focus();return;}
-    chosen.item.children??=[];
-    if(chosen.item.children.some(child=>child.title===title)){stepInput.setCustomValidity('这条待办中已有相同步骤。');stepInput.reportValidity();return;}
-    stepInput.setCustomValidity('');chosen.item.children.push({title,type:'subtask',done:false,children:[]});
-    save();byId('status').textContent='已把这一步加入所选待办';
-  });
-  const tasks=[];
-  const recordsForDay=records[date]??{work:[],life:[]};
-  function collectTasks(items,groupName,prefix=[]){
-    items.forEach(item=>{
-      const title=item.title||'未命名待办';
-      const path=[...prefix,title];
-      if((item.type==='task'||item.type==='subtask')&&!item.done)tasks.push({item,label:groupName+' · '+path.join(' › ')});
-      if(item.children?.length)collectTasks(item.children,groupName,path);
-    });
-  }
-  collectTasks(recordsForDay.work||[],'工作任务');collectTasks(recordsForDay.life||[],'生活任务');
-  taskSelect.add(new Option(tasks.length?'选择一个待办（可选）':'暂无未完成待办',''));
-  tasks.forEach((task,index)=>taskSelect.add(new Option(task.label,String(index))));
-  taskSelect.disabled=!tasks.length;stepInput.disabled=!tasks.length;addStep.disabled=!tasks.length;
-  controls.append(taskLabel,stepLabel,addStep);
-  function update(){
-    const selected=supportForDate(date);
-    message.replaceChildren(element('strong','',selected.line[0]),element('p','',selected.line[1]));
-    for(const chip of options.children)chip.setAttribute('aria-pressed',String(chip.dataset.category===selected.category.id));
-  }
-  for(const category of supportOptions){
-    const chip=button(category.label,'support-chip',()=>{(reflections[date]??={}).supportCategory=category.id;saveReflections();update();});
-    chip.dataset.category=category.id;options.append(chip);
-  }
-  update();panel.append(head,options,message,controls,element('p','support-note','提示会按日期轮换；你的选择会随当天记录一起保存并同步。'));return panel;
 }
 const practiceIndex = {};
 const practiceFields=['fact','fear','evidence','step'];
@@ -226,9 +169,10 @@ function chronological(items) {
   const last=item=>item.endTime&&item.time&&item.endTime<item.time?'次日'+item.endTime:(item.endTime||first(item));
   return items.slice().sort((a,b)=>first(a).localeCompare(first(b))||last(a).localeCompare(last(b)));
 }
-function itemTree(item, siblings, counts) {
+function itemTree(item, siblings, counts, path='') {
   const tree = element('div','subtree');
   const node = element('div','node '+item.type+(item.done?' done':''));
+  if(path)node.dataset.taskPath=path;
   node.dataset.priority = item.priority || '';
   if (item.type !== 'category') {
     counts.total++;
@@ -291,7 +235,7 @@ function itemTree(item, siblings, counts) {
   tree.append(node);
   if (item.children.length) {
     const descendants = element('div','children');
-    chronological(item.children).forEach(child=>descendants.append(itemTree(child,item.children,counts)));
+    chronological(item.children).forEach(child=>descendants.append(itemTree(child,item.children,counts,path+'/'+item.children.indexOf(child))));
     tree.append(descendants);
   }
   return tree;
@@ -354,7 +298,9 @@ function renderDay(date){
   const journalPanel=element('section','panel');journalPanel.append(element('h2','','手记'));const journal=element('textarea');journal.placeholder='今天发生了什么？我有什么感受？';journal.value=reflections[date]?.journal||'';journal.oninput=()=>{(reflections[date]??={}).journal=journal.value;saveReflections();};journalPanel.append(journal);
   const notion=element('section','panel');notion.append(element('h2','','notion'));const snapshot=notionForDate(date);if(snapshot){if(snapshot.method)notion.append(element('p','muted',snapshot.method));notion.append(element('p','',snapshot.message),element('p','',snapshot.action));}if(reflections[date]?.focus)notion.append(element('p','history-journal','此前的专注笔记：'+reflections[date].focus));
   reflectionsArea.append(journalPanel,notion);
-  entry.append(summary,canvas,renderSupport(date),reflectionsArea,renderPractice(date));
+  const focusPath=reflections[date]?.lightFocusPath;
+  if(focusPath){entry.classList.add('light-focus');map.querySelectorAll('[data-task-path]').forEach(node=>node.classList.toggle('is-focus',node.dataset.taskPath===focusPath));}
+  entry.append(summary,canvas,reflectionsArea,renderPractice(date),renderGrowth(date));
   return entry;
 }
 function deleteDate(date){
@@ -386,7 +332,7 @@ function renderMap(date, container) {
     branch.append(node);
     if (current[group].length) {
       const children = element('div','children');
-      chronological(current[group]).forEach(item=>children.append(itemTree(item,current[group],counts)));
+      chronological(current[group]).forEach(item=>children.append(itemTree(item,current[group],counts,group+':'+current[group].indexOf(item))));
       branch.append(children);
     }
     branches.append(branch);
