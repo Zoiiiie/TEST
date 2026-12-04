@@ -12,7 +12,7 @@
 
 ## 首次部署步骤
 
-1. 在 GitHub 仓库 **Settings → Pages → Build and deployment** 中将 Source 设为 **GitHub Actions**。
+1. 工作流会尝试自动启用 GitHub Pages 并设为 GitHub Actions。若仓库策略不允许自动启用，再到 **Settings → Pages → Build and deployment** 手动将 Source 设为 **GitHub Actions**。
 2. 在 Supabase SQL Editor 中运行 `supabase/migrations/0001_daily_map.sql` 全部内容。
 3. 在 Supabase Authentication 设置里关闭 Email confirmations。此项目用用户名映射到虚拟邮箱，不会收到确认邮件。
 4. 将 `supabase/functions/gateway/index.ts` 部署为 Supabase Edge Function，函数名设为 `gateway`，关闭该函数的 JWT 网关校验（代码将用户 JWT 转发给 Supabase Auth / RLS，由上游校验）。函数地区不限。
