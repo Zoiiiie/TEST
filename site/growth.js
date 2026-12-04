@@ -94,10 +94,9 @@ function growthRecommendation(date,exclude=[]){
   const best=Math.max(...ranked.map(x=>x.score));const shortlist=ranked.filter(x=>x.score>=best-.8);
   return shortlist[dailyIndex(date,'growth-recommendation',shortlist.length)]?.s||ranked[0].s;
 }
-function growthDailyItem(date,strategyId,avoidIndex=-1){
+function growthDailyItem(date,strategyId,savedIndex=null){
   const strategy=growthStrategies.find(s=>s.id===strategyId)||growthStrategies[0];
-  let index=dailyIndex(date,'growth-topic-'+strategy.id,strategy.methods.length);
-  if(index===avoidIndex)index=(index+1)%strategy.methods.length;
+  let index=Number.isInteger(savedIndex)?((savedIndex%strategy.methods.length)+strategy.methods.length)%strategy.methods.length:dailyIndex(date,'growth-topic-'+strategy.id,strategy.methods.length);
   return {strategy,index,method:strategy.methods[index]};
 }
 function growthTasks(date){
@@ -195,7 +194,7 @@ function growthSessionTool(date,tasks){
   const after=element('textarea');after.rows=2;after.maxLength=300;after.placeholder='结束后（可选）：实际发生了什么？我完成或发现了什么？';after.value=active?.after||'';
   const afterLabel=element('label','growth-question','结束后的记录');afterLabel.append(after);
   const row=element('div','growth-inline-controls');const timer=element('strong','growth-timer','');
-  const action=button(active?'结束并记录':'陪我开始 10 分钟','btn primary',()=>{
+  const action=button(active?'结束并记录':recent?'重新开始 10 分钟':'陪我开始 10 分钟','btn primary',()=>{
     if(!state.activeSession){
       const task=tasks.find(t=>t.path===taskSelect.value);if(!task){taskSelect.focus();return;}
       state.activeSession={taskPath:task.path,taskTitle:task.item.title,startedAt:Date.now(),date,before:before.value,after:''};saveReflections();taskSelect.disabled=true;before.disabled=true;action.textContent='结束并记录';after.disabled=false;updateTimer();timerInterval();return;
