@@ -1,4 +1,4 @@
-# 待办思维导图：GitHub Pages + Supabase
+# FlowList：GitHub Pages + Supabase
 
 这是从 ChatGPT Sites 导出的独立部署项目，保留待办、手记、Notion 当日记录、知识流、图片粘贴、日期增删与折叠、账号登录和加密跨设备同步等功能。
 
