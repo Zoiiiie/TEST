@@ -12,7 +12,13 @@
   const status=text=>{const node=document.getElementById('status');if(node)node.textContent=text;};
   const stable=value=>JSON.stringify(value,(key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
   const safeJson=value=>{try{return JSON.parse(value)||{};}catch{return {};}}
-  const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  function binaryText(bytes){
+    const view=new Uint8Array(bytes);
+    let text='';
+    for(let start=0;start<view.length;start+=8192)text+=String.fromCharCode(...view.subarray(start,start+8192));
+    return text;
+  }
+  const b64=bytes=>btoa(binaryText(bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const unb64=value=>Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((value.length+3)%4)),c=>c.charCodeAt(0));
   function bytesFromHex(hex){return Uint8Array.from(hex.match(/.{2}/g)||[],part=>parseInt(part,16));}
   async function cryptoKey(hex){return crypto.subtle.importKey('raw',bytesFromHex(hex),{name:'AES-GCM'},false,['encrypt','decrypt']);}
@@ -75,11 +81,13 @@
     });
   }
   async function apply(bundle){
-    active=false;
-    if(bundle.tasks&&Object.keys(bundle.tasks).length)originalSet.call(localStorage,TASKS,JSON.stringify(bundle.tasks));
-    if(bundle.reflections&&Object.keys(bundle.reflections).length)originalSet.call(localStorage,REFLECTIONS,JSON.stringify(bundle.reflections));
+    active=true;
+    try {
+    if(bundle.tasks)originalSet.call(localStorage,TASKS,JSON.stringify(bundle.tasks));
+    if(bundle.reflections)originalSet.call(localStorage,REFLECTIONS,JSON.stringify(bundle.reflections));
     await writeKnowledge(bundle.knowledge||{topics:[],entries:[]});
-    active=true;window.dispatchEvent(new Event('sync:updated'));
+    } finally {active=false;}
+    window.dispatchEvent(new Event('sync:updated'));
   }
   function mergeMap(local,remote,base){
     const result={};
@@ -102,15 +110,46 @@
     }
     return result;
   }
+  function mergePlanValue(l,r,b){
+    if(stable(l)===stable(b))return r;
+    if(stable(r)===stable(b)||stable(l)===stable(r))return l;
+    if(Array.isArray(l)&&Array.isArray(r)){
+      const lists=[l,r,b||[]];
+      if(lists.every(rows=>Array.isArray(rows)&&rows.every(item=>item&&typeof item.id==='string'))){
+        const maps=lists.map(rows=>Object.fromEntries(rows.map(item=>[item.id,item])));
+        return Object.values(mergePlanValue(...maps));
+      }
+    }else if(l&&r&&typeof l==='object'&&typeof r==='object'){
+      const result={};
+      for(const k of new Set([...Object.keys(l),...Object.keys(r)])){
+        const value=mergePlanValue(l[k],r[k],b?.[k]);
+        if(value!==undefined)result[k]=value;
+      }
+      return result;
+    }
+    return l;
+  }
   function mergeBundle(local,remote,base){
     const result={};
-    result.tasks=mergeMap(local.tasks,remote.tasks,base?.tasks);
+    result.tasks=mergePlanValue(local.tasks||{},remote.tasks||{},base?.tasks||{});
     result.reflections=mergeReflectionMap(local.reflections,remote.reflections,base?.reflections);
     const topics=mergeMap(
       Object.fromEntries((local.knowledge?.topics||[]).map(item=>[item.id,item])),
       Object.fromEntries((remote.knowledge?.topics||[]).map(item=>[item.id,item])),
       Object.fromEntries((base?.knowledge?.topics||[]).map(item=>[item.id,item]))
     );
+    // Keep a second readable copy when two devices edit the same note offline.
+    const remoteTopics=new Map((remote.knowledge?.topics||[]).map(t=>[t.id,t]));
+    const originalTopics=new Map((base?.knowledge?.topics||[]).map(t=>[t.id,t]));
+    for(const note of local.knowledge?.topics||[]){
+      const other=remoteTopics.get(note.id), original=originalTopics.get(note.id);
+      if(!other || !original)continue;
+      if(other.html!==note.html && other.html!==original.html && note.html!==original.html){
+        let suffix=1,copyId=note.id+'-conflict-'+suffix;
+        while(topics[copyId] && topics[copyId].html!==other.html)copyId=note.id+'-conflict-'+(++suffix);
+        topics[copyId]={...other,id:copyId,name:(other.name||'未命名笔记')+'（另一设备的版本）'};
+      }
+    }
     const entries=mergeMap(
       Object.fromEntries((local.knowledge?.entries||[]).map((item,i)=>[item.id??'legacy-'+i,item])),
       Object.fromEntries((remote.knowledge?.entries||[]).map((item,i)=>[item.id??'legacy-'+i,item])),
@@ -184,28 +223,33 @@
     busy=true;
     try{
       const id=await identify(hex);
-      let local=await collect(),base=safeJson(localStorage.getItem(BASE)),revision=Number(localStorage.getItem(REV)||0);
-      const remoteResult=await requestRemote(id);
-      const remoteData=remoteResult.body;
-      let remote=null;
-      if(remoteData.bundle)remote=await decode(remoteData.bundle,hex);
-      if(remote&&remoteData.revision>revision){
-        const merged=mergeBundle(local,remote,base);
-        if(stable(merged)!==stable(local)){await apply(merged);local=merged;}
-        remote=remote;
-      }
-      if(!remote||stable(local)!==stable(remote)){
-        const encrypted=await encode(local,hex);
-        const saved=await requestRemote(id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({bundle:encrypted,revision:remoteData.revision||0})});
-        if(saved.status===409){
-          if(retries>0){localStorage.setItem(REV,String(saved.body.revision||0));return await syncNow(retries-1);}
-          throw new Error('另一台设备正在更新，请稍后重试。');
+      for(let attempt=0;;attempt++){
+        const base=safeJson(localStorage.getItem(BASE)),revision=Number(localStorage.getItem(REV)||0);
+        const remoteData=(await requestRemote(id)).body;
+        const remote=remoteData.bundle?await decode(remoteData.bundle,hex):null;
+        const local=await collect();
+        if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
+        const merged=remote&&remoteData.revision>revision?mergeBundle(local,remote,base):local;
+        let savedRevision=remoteData.revision||0;
+        if(!remote||stable(merged)!==stable(remote)){
+          const bundle=await encode(merged,hex);
+          if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
+          const saved=await requestRemote(id,{method:'PUT',body:JSON.stringify({bundle,revision:savedRevision})});
+          if(saved.status===409){
+            if(attempt<retries)continue;
+            throw new Error('其他设备也在保存，本机更改将于下次同步重试。');
+          }
+          savedRevision=saved.body.revision;
         }
-        remoteData.revision=saved.body.revision;
-        remote=local;
+        if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
+        const current=await collect();
+        const next=stable(current)===stable(local)?merged:mergeBundle(current,merged,local);
+        if(stable(next)!==stable(current))await apply(next);
+        if(stable(next)!==stable(merged))queued=true;
+        localStorage.setItem(BASE,JSON.stringify(merged));
+        localStorage.setItem(REV,String(savedRevision));
+        break;
       }
-      localStorage.setItem(REV,String(remoteData.revision||0));
-      localStorage.setItem(BASE,JSON.stringify(remote||local));
       const done='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
       status(done);return {ok:true,message:done};
     }catch(error){const reason=error.message||'同步失败，请检查网络。';status(reason);return {ok:false,message:reason};}

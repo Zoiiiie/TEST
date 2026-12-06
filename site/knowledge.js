@@ -2,6 +2,21 @@ const el = id => document.getElementById(id);
 const editor = el('editor');
 const topics = new Map();
 let db, current, image;
+let editing=false;
+function setEditing(on) {
+  editing=Boolean(on);
+  editor.contentEditable=String(editing);
+  editor.dataset.reading=String(!editing);
+  editor.setAttribute('aria-readonly',String(!editing));
+  el('title').readOnly=!editing;
+  el('format-slot').hidden=!editing; el('edit-help').hidden=!editing;
+  el('edit-mode').textContent=editing?'完成编辑':'编辑笔记';
+  el('edit-mode').setAttribute('aria-pressed',String(editing));
+  if(!editing){el('more-tools').hidden=true;el('more-toggle').setAttribute('aria-expanded','false');el('table-tools').hidden=true;selectImage(null);resetBrush();}
+}
+function displaySaved(topic,timestamp){
+  if(current===topic&&topic.updatedAt===timestamp)el('write-status').textContent='已保存至本机';
+}
 const readFile = file => new Promise((resolve,reject)=>{
   const reader = new FileReader();
   reader.onload = ()=>resolve(reader.result);
@@ -50,20 +65,23 @@ function menu() {
   }));
 }
 function openTopic(topic) {
-  savedRange=null;current=topic; resetBrush();selectImage(null);
-  editor.innerHTML=topic.html;
+  savedRange=null;current=topic;sessionStorage.setItem('knowledge-active-topic',topic.id); resetBrush();selectImage(null);
+  editor.replaceChildren(window.knowledgeDocument.parse(topic.html));
   editor.querySelectorAll('img').forEach(img=>{img.draggable=false;img.classList.remove('floating');for(const key of ['position','left','top','margin'])img.style.removeProperty(key);});
   fitCanvas();
   el('title').value=topic.name;
-  el('status').textContent='';
-  menu();
+  el('status').textContent='';el('write-status').textContent='';
+  setEditing(sessionStorage.getItem('knowledge-edit-topic')===topic.id);menu();
 }
 function save() {
+  if(!current||!editing)return;
   current.name=el('title').value;
   const copy=editor.cloneNode(true);
   copy.querySelectorAll('.chosen').forEach(node=>node.classList.remove('chosen'));
   current.html=copy.innerHTML;
-  storeTopic(current).catch(()=>{el('status').textContent='保存失败，请检查浏览器存储空间。';});
+  const topic=current,timestamp=Date.now();topic.updatedAt=timestamp;
+  el('write-status').textContent='正在保存…';
+  storeTopic(topic).then(()=>displaySaved(topic,timestamp)).catch(()=>{el('write-status').textContent='保存失败，请检查浏览器存储空间。';});
 }
 function link(url,label) {
   const a=document.createElement('a');
@@ -82,42 +100,32 @@ function picture(src,alt='图片') {
   img.src=src; img.alt=alt; img.style.width='65%'; img.draggable=false;
   return img;
 }
-function clean(node) {
-  if(node.nodeType===3)return plain(node.textContent);
-  const f=document.createDocumentFragment();
-  if(node.nodeType!==1 || /^(SCRIPT|STYLE|NOSCRIPT|IFRAME|OBJECT)$/.test(node.tagName))return f;
-  if(node.tagName==='IMG' && /^(https?:\/\/|data:image\/(png|jpeg|gif|webp|avif);base64,)/i.test(node.getAttribute('src')||''))return picture(node.src,node.alt);
-  if(node.tagName==='A' && /^https?:\/\//i.test(node.getAttribute('href')||''))return link(node.href,node.textContent||node.href);
-  if(node.tagName==='BR')return document.createElement('br');
-  for(const child of node.childNodes)f.append(clean(child));
-  if(/^(P|DIV|LI|H[1-6])$/.test(node.tagName))f.append(document.createElement('br'));
-  return f;
-}
 function caret() {
   const selection=getSelection();
   if(selection.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer))return selection.getRangeAt(0).cloneRange();
   const range=document.createRange();range.selectNodeContents(editor);range.collapse(false);return range;
 }
 function insert(range,fragment) {
-  const last=fragment.lastChild;
-  if(!last)return;
-  range.deleteContents();range.insertNode(fragment);range.setStartAfter(last);range.collapse(true);
-  const selection=getSelection();selection.removeAllRanges();selection.addRange(range);save();
+  if(!editing||!fragment.hasChildNodes())return;
+  const wrapper=document.createElement('div');wrapper.append(fragment);
+  selectRange(range);
+  document.execCommand('insertHTML',false,wrapper.innerHTML);save();
 }
-editor.onpaste=async event=>{
-  event.preventDefault();
-  const owner=current, range=caret(),data=event.clipboardData;
-  const files=Array.from(data.files).filter(file=>file.type.startsWith('image/'));
-  const html=data.getData('text/html'), text=data.getData('text/plain');
-  const fragment=document.createDocumentFragment();
-  if(html) {
-    const source=new DOMParser().parseFromString(html,'text/html');
-    for(const child of source.body.childNodes)fragment.append(clean(child));
-  } else fragment.append(plain(text));
+async function insertTransfer(data,range,owner) {
+  const files=Array.from(data.files||[]).filter(f=>/^image\/(?:png|jpeg|gif|webp|avif)$/i.test(f.type));
+  const html=data.getData('text/html');
+  const fragment=html?window.knowledgeDocument.parse(html):plain(data.getData('text/plain'));
   try {
     if(!fragment.querySelector('img'))for(const file of files)fragment.append(picture(await readFile(file),file.name));
-    if(owner===current)insert(range,fragment);
-  } catch {el('status').textContent='图片读取失败，请重新粘贴。';}
+    if(owner===current&&editing&&editor.contains(range.commonAncestorContainer))insert(range,fragment);
+  } catch {el('status').textContent='图片读取失败，请重新插入。';}
+}
+editor.onpaste=event=>{
+  event.preventDefault();if(editing)insertTransfer(event.clipboardData,caret(),current);
+};
+editor.ondragover=event=>{if(editing)event.preventDefault();};
+editor.ondrop=event=>{
+  event.preventDefault();if(editing)insertTransfer(event.dataTransfer,destination(event.clientX,event.clientY,null)||caret(),current);
 };
 function selectImage(img){
   image?.classList.remove('chosen');image=img;
@@ -152,6 +160,7 @@ function destination(x,y,img){
 }
 let drag=null;
 editor.onpointerdown=e=>{
+  if(!editing)return;
   if(e.target.tagName!=='IMG'){selectImage(null);return;}
   const img=e.target;editor.focus({preventScroll:true});selectImage(img);
   if(e.button!==0)return;
@@ -172,24 +181,28 @@ editor.onpointerup=e=>{
   if(drag?.range&&e.pointerId===drag.id){
     drag.range.insertNode(drag.img);save();positionGrips();
   }
+  if(drag&&!drag.range&&e.pointerId===drag.id)showImageTools(drag.img);
   drag=null;marker.hidden=true;
 };
 editor.onlostpointercapture=()=>{drag=null;marker.hidden=true;};
 editor.ondragstart=e=>{if(e.target.tagName==='IMG')e.preventDefault();};
 editor.onclick=e=>{
+  if(!editing&&e.target.tagName==='IMG'){enlargePicture(e.target);return;}
   const a=e.target.closest('a');
+  if(editing&&a&&!e.ctrlKey&&!e.metaKey){e.preventDefault();return;}
   if(a&&!e.target.closest('img')&&!getSelection().toString()&&/^https?:$/.test(a.protocol)){
     e.preventDefault();window.open(a.href,'_blank','noopener,noreferrer');
   }
 };
-function preview(){
-  if(!image)return;
+function preview(){if(image)enlargePicture(image);}
+function enlargePicture(target){
+  if(el('viewer').open)return;
   const viewer=el('viewer'),large=viewer.querySelector('img');
-  large.src=image.src;large.alt=image.alt;
+  large.src=target.src;large.alt=target.alt;
   large.style.width='auto';
   el('controls').hidden=true;viewer.showModal();fitPreview();
 }
-editor.ondblclick=e=>{if(e.target.tagName==='IMG'){e.preventDefault();selectImage(e.target);preview();}};
+editor.ondblclick=e=>{if(e.target.tagName==='IMG'){e.preventDefault();enlargePicture(e.target);}};
 el('preview').onclick=preview;
 el('close-view').onclick=()=>el('viewer').close();
 const viewport=el('viewer').querySelector('.viewport');
@@ -236,19 +249,21 @@ editor.addEventListener('keydown',e=>{
   if(e.key!=='Delete'||!image||el('viewer').open)return;
   e.preventDefault();const target=image;selectImage(null);target.remove();fitCanvas();save();
 });
-editor.oncontextmenu=e=>{
-  if(e.target.tagName!=='IMG')return;
-  e.preventDefault();selectImage(e.target);
-  const controls=el('controls');controls.hidden=false;
-  controls.style.left=Math.max(0,Math.min(e.clientX,innerWidth-controls.offsetWidth-8))+'px';
-  controls.style.top=Math.max(0,Math.min(e.clientY,innerHeight-controls.offsetHeight-8))+'px';
-};
+function showImageTools(target){
+  if(!editing)return;
+  selectImage(target);
+  const controls=el('controls'),rect=target.getBoundingClientRect();
+  controls.hidden=false;el('pic-size').value=Math.round(100*rect.width/editor.clientWidth);
+  controls.style.left=Math.max(5,Math.min(rect.left,innerWidth-controls.offsetWidth-6))+'px';
+  controls.style.top=Math.max(5,Math.min(rect.bottom+4,innerHeight-controls.offsetHeight-6))+'px';
+}
+editor.oncontextmenu=e=>{if(editing&&e.target.tagName==='IMG'){e.preventDefault();showImageTools(e.target);}};
 el('delete-pic').onclick=()=>{
   if(!image)return;
   const target=image;selectImage(null);target.remove();save();
 };
 document.addEventListener('pointerdown',e=>{
-  if(!e.target.closest('#controls'))el('controls').hidden=true;
+  if(!e.target.closest('#controls')&&e.target.tagName!=='IMG')el('controls').hidden=true;
 });
 editor.addEventListener('load',()=>{fitCanvas();positionGrips();},true);
 el('sidebar-toggle').onclick=()=>{
@@ -262,7 +277,7 @@ editor.oninput=save;
 el('title').oninput=()=>{save();menu();};
 el('add').onclick=async()=>{
   const topic=makeTopic('未命名类目');await storeTopic(topic);
-  topics.set(topic.id,topic);openTopic(topic);el('title').focus();el('title').select();
+  topics.set(topic.id,topic);sessionStorage.setItem('knowledge-edit-topic',topic.id);openTopic(topic);el('title').focus();el('title').select();
 };
 async function start() {
   const req=indexedDB.open('daily-map-knowledge',2);
@@ -283,8 +298,8 @@ async function start() {
     }
     topic.html=container.innerHTML;await storeTopic(topic);topics.set(topic.id,topic);
   }
-  editor.contentEditable='true';el('title').disabled=false;el('add').disabled=false;
-  openTopic(topics.values().next().value);
+  el('edit-mode').disabled=false;el('title').disabled=false;el('add').disabled=false;
+  openTopic(topics.get(sessionStorage.getItem('knowledge-active-topic'))||topics.values().next().value);
 }
 start().catch(()=>{el('status').textContent='无法加载本地笔记，请检查浏览器存储。';});
 
@@ -296,6 +311,7 @@ document.addEventListener('selectionchange',()=>{
   }
 });
 function applyFormat(command,value){
+  if(!current||!editing)return;
   editor.focus();
   if(savedRange && editor.contains(savedRange.commonAncestorContainer)){
     const selection=getSelection();
@@ -304,14 +320,14 @@ function applyFormat(command,value){
   document.execCommand(command,false,value);
   save();
 }
-for(const control of el('format').querySelectorAll('[data-cmd]')){
+for(const control of el('format-slot').querySelectorAll('[data-cmd]')){
   if(control.tagName==='BUTTON'){
     control.onmousedown=e=>e.preventDefault();
     control.onclick=()=>applyFormat(control.dataset.cmd,null);
   }else{
     control.onchange=()=>{
       if(control.value)applyFormat(control.dataset.cmd,control.value);
-      if(control.tagName==='SELECT')control.selectedIndex=-1;
+      
     };
   }
 }
@@ -390,25 +406,300 @@ editor.addEventListener('pointerup',()=>{if(brush)requestAnimationFrame(paintSel
 editor.addEventListener('keyup',e=>{if(brush&&e.key==='Shift')paintSelection();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){resetBrush();el('controls').hidden=true;el('status').textContent='';}});
 
-const format=el('format'),slot=el('format-slot');
-function locateTools(){
-  const sel=getSelection(),range=sel.rangeCount?sel.getRangeAt(0):null;
-  if(format.contains(document.activeElement)&&format.classList.contains('floating-tools'))return;
-  const show=range&&!range.collapsed&&editor.contains(range.commonAncestorContainer)&&!image;
-  if(!show){format.classList.remove('floating-tools');slot.style.minHeight='';return;}
-  if(!format.classList.contains('floating-tools'))slot.style.minHeight=format.offsetHeight+'px';
-  format.classList.add('floating-tools');
-  const rect=range.getBoundingClientRect(),w=format.offsetWidth,h=format.offsetHeight;
-  format.style.left=Math.max(6,Math.min(innerWidth-w-6,rect.right+6))+'px';
-  format.style.top=Math.max(6,Math.min(innerHeight-h-6,rect.top>h+10?rect.top-h-8:rect.bottom+8))+'px';
-}
-document.addEventListener('selectionchange',()=>requestAnimationFrame(locateTools));
-window.addEventListener('resize',locateTools);
-window.addEventListener('scroll',locateTools,true);
+// Keep formatting controls above the title, including when text is selected.
 if(matchMedia('(max-width:680px)').matches)el('sidebar-toggle').click();
 
 window.addEventListener('sync:updated',async()=>{
   const all=await request(db.transaction('topics').objectStore('topics').getAll());
   topics.clear();for(const topic of all)topics.set(topic.id,topic);
   if(topics.size)openTopic(topics.get(current?.id)||topics.values().next().value);
+});
+
+function selectRange(range) {
+  const selection = getSelection();
+  editor.focus();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  savedRange = range.cloneRange();
+}
+function selectCell(cell) {
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  range.collapse(true);
+  selectRange(range);
+}
+function cellFor(range) {
+  if (!range || !editor.contains(range.commonAncestorContainer)) return null;
+  const node = range.startContainer;
+  const cell = (node.nodeType === 1 ? node : node.parentElement)?.closest('td,th');
+  return cell && cell.closest('table')?.contains(range.endContainer) ? cell : null;
+}
+function activeRange() {
+  return savedRange && editor.contains(savedRange.commonAncestorContainer) ? savedRange.cloneRange() : caret();
+}
+function tabText(range, backwards) {
+  selectRange(range);
+  const node = range.startContainer;
+  const element = node.nodeType === 1 ? node : node.parentElement;
+  if (element.closest('li')) {
+    document.execCommand(backwards ? 'outdent' : 'indent');
+  } else if (!backwards) {
+    document.execCommand('insertText', false, '    ');
+  } else if (range.collapsed && node.nodeType === 3) {
+    const preceding = node.data.slice(0,range.startOffset);
+    const spaces = preceding.match(/[ \u00a0]{1,4}$/);
+    const lineStart = preceding.lastIndexOf('\n')+1;
+    const leading = node.data.slice(lineStart).match(/^[ \u00a0]{1,4}/);
+    if (spaces || leading) {
+      // Immediately after a tab, remove that tab. Else outdent the line.
+      const start = spaces ? range.startOffset-spaces[0].length : lineStart;
+      const length = (spaces || leading)[0].length;
+      const oldOffset = range.startOffset;
+      range.setStart(node,start);
+      range.setEnd(node,start+length);
+      selectRange(range);
+      document.execCommand('delete');
+      if (!spaces && node.isConnected && oldOffset > start+length) {
+        range.setStart(node,Math.min(node.length,oldOffset-length));
+        range.collapse(true);
+        selectRange(range);
+      }
+    }
+  }
+  save();
+}
+for (const [id,backwards] of [['indent-text',false],['outdent-text',true]]) {
+  const control = el(id);
+  control.onmousedown = event => event.preventDefault();
+  control.onclick = () => { if (current) tabText(activeRange(),backwards); };
+}
+const tableDialog = el('table-dialog');
+let tableAnchor;
+el('insert-table').onmousedown = event => event.preventDefault();
+el('insert-table').onclick = () => {
+  if (!current) return;
+  tableAnchor = {topic:current,range:activeRange()};
+  tableDialog.returnValue = '';
+  tableDialog.showModal();
+  el('table-rows').focus();
+};
+function appendEmptyCell(row, tag, before=null) {
+  const cell = document.createElement(tag);
+  if (tag === 'th') cell.scope = 'col';
+  cell.append(document.createElement('br'));
+  row.insertBefore(cell,before);
+}
+function insertTableMarkup(table,range,rowIndex,colIndex,extra='') {
+  // insertHTML keeps the whole structural edit in the browser's undo history.
+  const token = 'table-'+crypto.randomUUID();
+  table.dataset.editToken = token;
+  selectRange(range);
+  document.execCommand('insertHTML',false,table.outerHTML+extra);
+  const inserted = editor.querySelector('[data-edit-token="'+token+'"]');
+  if (!inserted) return;
+  delete inserted.dataset.editToken;
+  selectCell(inserted.rows[rowIndex].cells[colIndex]);
+  save();
+}
+tableDialog.onclose = () => {
+  if (!tableAnchor || current !== tableAnchor.topic) return;
+  const range = tableAnchor.range;
+  tableAnchor = null;
+  if (tableDialog.returnValue !== 'insert') { selectRange(range); return; }
+  const rows = el('table-rows').valueAsNumber, cols = el('table-cols').valueAsNumber;
+  const table = document.createElement('table');
+  for (let i=0;i<rows;i++) {
+    const row = table.insertRow();
+    for (let j=0;j<cols;j++) appendEmptyCell(row,i===0 && el('header-row').checked ? 'th' : 'td');
+  }
+  const cell = cellFor(range);
+  if (cell) { range.setStartAfter(cell.closest('table')); range.collapse(true); }
+  insertTableMarkup(table,range,0,0,'<p><br></p>');
+};
+function editTable(cell,op,goToFirst=false) {
+  const original = cell.closest('table');
+  const table = original.cloneNode(true);
+  let r = cell.parentElement.rowIndex, c = cell.cellIndex;
+  const range = document.createRange();
+  range.selectNode(original);
+  if(op==='delTable'){
+    if(!confirm('删除整张表格及其中的内容？'))return;
+    selectRange(range);document.execCommand('delete');save();return;
+  }
+  if(op==='header'){
+    const first=table.rows[0],tag=first.cells[0]?.tagName==='TH'?'td':'th';
+    for(const old of Array.from(first.cells)){
+      const next=document.createElement(tag);if(tag==='th')next.scope='col';
+      next.style.cssText=old.style.cssText;next.append(...old.childNodes);old.replaceWith(next);
+    }
+    insertTableMarkup(table,range,r,c);return;
+  }
+  if(['cellLeft','cellCenter','cellRight'].includes(op)){
+    table.rows[r].cells[c].style.textAlign=op.slice(4).toLowerCase();
+    insertTableMarkup(table,range,r,c);return;
+  }
+  if (op === 'after') {
+    let next = original.nextSibling;
+    if (!next || next.nodeName === 'TABLE') {
+      range.collapse(false); selectRange(range);
+      document.execCommand('insertHTML',false,'<p><br></p>'); save();
+      next = original.nextSibling;
+    }
+    if (next) selectCell(next);
+    return;
+  }
+  if (op === 'addRow') {
+    const cols = table.rows[r].cells.length;
+    const row = table.insertRow(++r);
+    for (let i=0;i<cols;i++) appendEmptyCell(row,'td');
+    if (goToFirst) c=0;
+  } else if (op === 'addCol') {
+    c++;
+    for (const row of table.rows) appendEmptyCell(row,row.cells[0]?.tagName.toLowerCase()==='th'?'th':'td',row.cells[c]||null);
+  } else if (op === 'delRow' || op === 'delCol') {
+    if ((op==='delRow' && table.rows.length===1) || (op==='delCol' && table.rows[r].cells.length===1)) {
+      selectRange(range); document.execCommand('delete'); save(); return;
+    }
+    if (op==='delRow') table.deleteRow(r);
+    else for (const row of table.rows) if(row.cells[c]) row.deleteCell(c);
+    r=Math.min(r,table.rows.length-1);
+    c=Math.min(c,table.rows[r].cells.length-1);
+  }
+  insertTableMarkup(table,range,r,c);
+}
+const tableTools = el('table-tools');
+tableTools.onmousedown = event => event.preventDefault();
+tableTools.onclick = event => {
+  const op=event.target.closest('[data-op]')?.dataset.op;
+  const cell=cellFor(activeRange());
+  if (cell && op) editTable(cell,op);
+};
+document.addEventListener('selectionchange',()=>{tableTools.hidden=!editing||!cellFor(activeRange());});
+editor.addEventListener('keydown',event=>{
+  if (!editing||event.isComposing) return;
+  if (event.key==='Escape') { event.preventDefault(); el('insert-table').focus(); return; }
+  if (event.key!=='Tab' || event.ctrlKey || event.metaKey || event.altKey) return;
+  event.preventDefault();
+  const range=caret(), cell=cellFor(range);
+  if (!cell) { tabText(range,event.shiftKey); return; }
+  const table=cell.closest('table');
+  const cells=Array.from(table.rows).flatMap(row=>Array.from(row.cells));
+  const next=cells[cells.indexOf(cell)+(event.shiftKey?-1:1)];
+  if(next) selectCell(next);
+  else if(event.shiftKey) el('insert-table').focus();
+  else editTable(cell,'addRow',true);
+});
+
+el('edit-mode').onclick=()=>{
+  if(editing){save();sessionStorage.removeItem('knowledge-edit-topic');setEditing(false);}
+  else {sessionStorage.setItem('knowledge-edit-topic',current.id);setEditing(true);editor.focus();}
+};
+el('more-toggle').onclick=()=>{
+  el('more-tools').hidden=!el('more-tools').hidden;
+  el('more-toggle').setAttribute('aria-expanded',String(!el('more-tools').hidden));
+};
+for(const input of document.querySelectorAll('[data-color]')){
+  input.onchange=()=>applyFormat(input.dataset.color,input.value);
+}
+el('clear-style').onmousedown=e=>e.preventDefault();
+el('clear-style').onclick=()=>{
+  const r=activeRange();selectRange(r);
+  document.execCommand('removeFormat');document.execCommand('formatBlock',false,'p');save();
+};
+const imageFile=el('image-file');
+let pictureAnchor;
+el('insert-image').onmousedown=e=>e.preventDefault();
+el('insert-image').onclick=()=>{pictureAnchor={topic:current,range:activeRange()};imageFile.click();};
+imageFile.onchange=async()=>{
+  const file=imageFile.files[0],anchor=pictureAnchor;imageFile.value='';
+  if(!file||!anchor)return;
+  try{
+    const src=await readFile(file);
+    if(!window.knowledgeDocument.imageUrl(src)){el('status').textContent='请选择 PNG、JPEG、GIF、WebP 或 AVIF 图片。';return;}
+    if(current!==anchor.topic||!editing||!editor.contains(anchor.range.commonAncestorContainer))return;
+    const fragment=document.createDocumentFragment();fragment.append(picture(src,file.name));insert(anchor.range,fragment);
+  }catch{el('status').textContent='图片读取失败，请重新选择。';}
+};
+for(const control of el('controls').querySelectorAll('[data-img-align]')){
+  control.onclick=()=>{if(image&&editing){image.dataset.align=control.dataset.imgAlign;positionGrips();save();}};
+}
+el('pic-size').oninput=()=>{if(image&&editing){image.style.width=el('pic-size').value+'%';positionGrips();save();}};
+
+const linkDialog=el('link-dialog');
+let linkAnchor;
+function editLink(){
+  if(!editing)return;
+  const range=activeRange(),node=range.startContainer;
+  const existing=(node.nodeType===1?node:node.parentElement)?.closest('a');
+  linkAnchor={topic:current,range,existing};
+  el('link-label').value=existing?.textContent||range.toString();
+  el('link-url').value=existing?.href||'';
+  el('unlink-btn').hidden=!existing;el('link-url').setCustomValidity('');
+  linkDialog.returnValue='';linkDialog.showModal();el('link-url').focus();
+}
+el('edit-link').onmousedown=e=>e.preventDefault();
+el('edit-link').onclick=editLink;
+linkDialog.querySelector('form').onsubmit=e=>{
+  if(e.submitter?.value==='apply'&&!window.knowledgeDocument.webUrl(el('link-url').value.trim())){
+    e.preventDefault();el('link-url').setCustomValidity('请输入以 https:// 或 http:// 开头的网址。');el('link-url').reportValidity();
+  }
+};
+el('link-url').oninput=()=>el('link-url').setCustomValidity('');
+linkDialog.onclose=()=>{
+  if(!linkAnchor||linkAnchor.topic!==current||!editing)return;
+  const {range,existing}=linkAnchor;linkAnchor=null;
+  if(existing&&existing.isConnected)range.selectNode(existing);
+  selectRange(range);
+  if(linkDialog.returnValue==='remove'&&existing){
+    const f=document.createDocumentFragment();f.append(...Array.from(existing.childNodes,n=>n.cloneNode(true)));insert(range,f);
+  }else if(linkDialog.returnValue==='apply'){
+    const url=window.knowledgeDocument.webUrl(el('link-url').value.trim());if(!url)return;
+    const f=document.createDocumentFragment();f.append(link(url,el('link-label').value.trim()||url));insert(range,f);
+  }
+};
+function selectionBlock(){
+  const r=caret(),n=r.startContainer;
+  return {r,block:(n.nodeType===1?n:n.parentElement)?.closest('p,div,h1,h2,h3,h4,h5,h6,li,blockquote,td,th')};
+}
+function markdownSpace(event){
+  const {r,block}=selectionBlock();if(!r.collapsed||!block||cellFor(r)||block.closest('li,pre,blockquote'))return;
+  const prefix=r.cloneRange();prefix.selectNodeContents(block);prefix.setEnd(r.startContainer,r.startOffset);
+  const mark=prefix.toString();
+  if(!['#','##','###','-','1.'].includes(mark))return;
+  event.preventDefault();selectRange(prefix);document.execCommand('delete');
+  if(mark[0]==='#')document.execCommand('formatBlock',false,'h'+mark.length);
+  else document.execCommand(mark==='-'?'insertUnorderedList':'insertOrderedList');
+  save();
+}
+editor.addEventListener('keydown',event=>{
+  if(!editing||event.isComposing||event.keyCode===229)return;
+  const mod=event.metaKey||event.ctrlKey;
+  if(mod&&!event.altKey){
+    if(event.key.toLowerCase()==='k'){event.preventDefault();editLink();return;}
+    if(event.key.toLowerCase()==='s'){event.preventDefault();save();return;}
+    if(event.shiftKey&&event.code==='KeyX'){event.preventDefault();applyFormat('strikeThrough');return;}
+    if(event.altKey)return;
+  }
+  if(event.altKey&&mod&&['Digit1','Digit2','Digit3','Digit0'].includes(event.code)){
+    event.preventDefault();applyFormat('formatBlock',event.code==='Digit0'?'p':'h'+event.code.slice(-1));return;
+  }
+  if(mod||event.altKey)return;
+  if(event.key===' '&&!event.shiftKey){markdownSpace(event);return;}
+  if(event.key==='Enter'&&!event.shiftKey){
+    document.execCommand('defaultParagraphSeparator',false,'p');
+    const {block}=selectionBlock();
+    if(block&&/^H[1-6]$/.test(block.tagName)){
+      event.preventDefault();document.execCommand('insertParagraph');document.execCommand('formatBlock',false,'p');save();
+    }
+  }
+});
+document.addEventListener('selectionchange',()=>{
+  const sel=getSelection();
+  if(!editing||!sel.rangeCount||!editor.contains(sel.anchorNode))return;
+  const {block}=selectionBlock();
+  el('format').querySelector('[data-cmd=formatBlock]').value=/^(H[1-3]|BLOCKQUOTE)$/.test(block?.tagName)?block.localName:'p';
+  for(const control of el('format').querySelectorAll('[data-cmd]')){
+    if(['bold','italic','underline','strikeThrough','insertOrderedList','insertUnorderedList','justifyLeft','justifyCenter','justifyRight'].includes(control.dataset.cmd))
+      control.setAttribute('aria-pressed',String(document.queryCommandState(control.dataset.cmd)));
+  }
 });
