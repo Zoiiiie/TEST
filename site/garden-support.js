@@ -25,20 +25,22 @@
         const features=items.filter(c=>match(c,[c.title,c.theme,c.category,c.opening,c.example,c.concept]));
         results.replaceChildren(tag('h3','理解自己 · 深度专题'));
         if(!features.length)results.append(tag('p','当前筛选下暂无完整专题。可阅读相关短文，或清除筛选。'));
-        features.forEach(c=>{const p=tag('p');p.append(button(c.title,()=>article(c)));results.append(p);});
+        const gallery=tag('div');gallery.className='garden-gallery';features.forEach(c=>{const p=tag('article');p.append(tag('small',c.theme),tag('h3',c.title),tag('p',c.opening),tag('small',c.example),button('阅读专题',()=>article(c)));gallery.append(p);});results.append(gallery);
         const shorts=cards.filter(c=>match(c,[c.title,c.body,c.theme,c.category]));const shortPane=tag('details');shortPane.append(tag('summary','此刻寄语 · '+shorts.length+' 篇'));let shown=0;
         const shortList=tag('div'),more=button('显示更多短文',appendMore);
         function appendMore(){shorts.slice(shown,shown+10).forEach(c=>{const d=tag('details');d.append(tag('summary',c.title),tag('p',c.body),tag('small',c.theme+' · 原创'));const pr=tag('details');pr.append(tag('summary','实践建议'),tag('p',c.practice));d.append(pr);shortList.append(d);});shown+=10;more.hidden=shown>=shorts.length;}
         appendMore();shortPane.append(shortList,more);results.append(shortPane);
       }
       search.oninput=list;filter.onchange=()=>{category=filter.value;chosenTheme='';subOptions();list();};sub.onchange=list;subOptions();
-      host.append(actions(search,filter,sub),results);list();
+      const cats=actions();cats.className="garden-gallery";for(const v of ["",...categories])cats.append(button(v||"全部主题",()=>{filter.value=v;filter.onchange();}));const favorites=tag('details');favorites.append(tag('summary','收藏的专题'));for(const c of items.filter(x=>(state.supportFavorites||[]).includes(x.title)))favorites.append(button(c.title,()=>article(c)));host.append(cats,actions(search,sub),favorites,results);list();
       const box=tag('section');box.append(tag('h3','可以动手试试的工具'));
       const buttons=actions();Object.entries(tools).forEach(([key,[name]])=>buttons.append(button(name,()=>begin(key))));box.append(buttons);host.append(box);
       const help=tag('details');help.append(tag('summary','需要更多支持时'),tag('p','如果困扰持续影响生活，或你希望有人一起梳理，可以联系当地的心理咨询机构、精神心理科或家庭医生。遇到眼前的人身危险，请优先寻求当地紧急服务。'),source('values'));host.append(help);
     }
     function article(c){
       host.replaceChildren(button('返回心理支持',home),tag('small',c.category+' · '+c.theme+' · 原创'),tag('h2',c.title),tag('p',c.opening));
+      const fav=state.supportFavorites??=[];host.append(button(fav.includes(c.title)?'取消收藏专题':'收藏专题',()=>{if(fav.includes(c.title))fav.splice(fav.indexOf(c.title),1);else fav.push(c.title);save();article(c);}));
+
       field(c.concept,c.mechanism,host);field('一个生活场景（虚构示例）',c.example,host);field('还可以怎样理解',c.angles,host);
       const action=tag('details');action.append(tag('summary','尝试改变'));field('可以试试',c.method,action);field('留给自己的问题',c.question,action);
       action.append(button('实践一下 · '+tools[c.tool][0],()=>begin(c.tool,()=>article(c))));host.append(action,tag('blockquote',c.memory));

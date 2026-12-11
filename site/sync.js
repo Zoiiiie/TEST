@@ -145,6 +145,24 @@
   function mergeBundle(local,remote,base,resolve){
     const result={};
     result.tasks=mergePlanValue(local.tasks||{},remote.tasks||{},base?.tasks||{},['待办与计划'],resolve);
+    // A task moved on two offline devices may now occur under two date keys.
+    const locations=data=>{
+      const map=new Map();
+      function walk(list,day){for(const t of list||[]){if(t.id&&t.dateChanges?.length){const rows=map.get(t.id)||[];rows.push({list,t,day});map.set(t.id,rows);}walk(t.children,day);}}
+      for(const [day,record] of Object.entries(data||{}))if(/^\d{4}-\d\d-\d\d$/.test(day)){walk(record.work,day);walk(record.life,day);}
+      return map;
+    };
+    // Clone before removing references so input snapshots remain available for comparison.
+    const mergedLocations=locations(result.tasks);
+    if([...mergedLocations.values()].some(rows=>rows.length>1)){
+      result.tasks=JSON.parse(JSON.stringify(result.tasks));const left=locations(local.tasks),right=locations(remote.tasks);
+      for(const [id,rows] of locations(result.tasks)){
+        if(rows.length<2)continue;const l=left.get(id)?.[0]?.day,r=right.get(id)?.[0]?.day;
+        const date=l&&r&&l!==r&&resolve?resolve(['任务迁移',id,'执行日期'],l,r):l||r;
+        const keep=rows.find(x=>x.day===date)||rows[0];
+        for(const item of rows)if(item!==keep)item.list.splice(item.list.indexOf(item.t),1);
+      }
+    }
     result.reflections=mergePlanValue(local.reflections||{},remote.reflections||{},base?.reflections||{},['手记与花园'],resolve);
     const topics=mergePlanValue(
       Object.fromEntries((local.knowledge?.topics||[]).map(item=>[item.id,item])),
@@ -295,7 +313,7 @@
   const ACCOUNT_USER='daily-map-account-user-v1',accountAuth=dialog.querySelector('.account-auth'),accountCurrent=dialog.querySelector('.account-current'),accountStatus=dialog.querySelector('.account-status'),accountName=dialog.querySelector('.account-username'),accountPassword=dialog.querySelector('.account-password'),legacyPane=dialog.querySelector('.legacy-sync'),migrationFile=dialog.querySelector('.migration-file'),migrationStatus=dialog.querySelector('.migration-status');
   const scope=document.createElement('details'),scopeTitle=document.createElement('summary');
   scopeTitle.textContent='查看同步范围与方向';scope.open=true;scope.append(scopeTitle);
-  for(const text of ['同一账号的设备通过 Supabase 双向同步已保存的数据。','每日待办和计划看板共用任务；年度与月度目标、人生板块、习惯和打卡记录也参与同步。','手记及内在花园同步保存在手记数据中的记录；知识流同步已保存的分类、正文、图片和表格。','编辑器未保存的草稿、当前页面、展开状态和本机显示偏好留在设备上。']){const p=document.createElement('p');p.textContent=text;scope.append(p);}
+  for(const text of ['同一账号的设备通过 Supabase 双向同步已保存的数据。','每日待办和计划看板共用任务；年度与月度目标、人生板块、习惯和打卡记录也参与同步。','手记参与同步；在花园隐私设置中开启后，也同步该账号的花园测评、实验及说明书；知识流同步已保存的分类、正文、图片和表格。','编辑器未保存的草稿、当前页面、展开状态和本机显示偏好留在设备上。']){const p=document.createElement('p');p.textContent=text;scope.append(p);}
   const syncReport=document.createElement('p');scope.append(syncReport);
   const issuesPane=document.createElement('section');
   dialog.querySelector('.sync-intro').after(scope,issuesPane);

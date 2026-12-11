@@ -96,6 +96,45 @@ try:
     assert driver.find_element(By.CSS_SELECTOR,f'button[aria-label="阅读 {today}"]').get_attribute('aria-pressed')=='true'
     driver.refresh()
     assert driver.find_element(By.CSS_SELECTOR,f'button[aria-label="阅读 {today}"]').get_attribute('aria-pressed')=='true'
+    root=url.rsplit('/',1)[0]
+    driver.get(root+'/index.html')
+    driver.execute_script("""
+      const data=PlanModel.read(),key=arguments[0],t=PlanModel.task('昨日迁移验收');t.priority='重要不紧急';t.notes='保留备注';t.id='carry-sample';PlanModel.put(data,t,key);PlanModel.write(data);
+    """,(date.fromisoformat(today)-timedelta(days=1)).isoformat())
+    driver.refresh()
+    driver.execute_script("const s=[...document.querySelectorAll('summary')].find(x=>x.textContent.startsWith('前一天未完成任务'));s.parentElement.open=true")
+    click('移至今天')
+    driver.refresh()
+    assert driver.execute_script("return PlanModel.entries(PlanModel.read()).filter(x=>x.task.id==='carry-sample').map(x=>x.date)") == [today]
+    driver.get(root+'/garden.html#lab')
+    click('查看实验')
+    selector=driver.find_element(By.CSS_SELECTOR,'.experiment-detail select')
+    from selenium.webdriver.support.ui import Select
+    Select(selector).select_by_value('example')
+    click('开始实验')
+    driver.execute_script("document.querySelector('#panel details').open=true")
+    driver.find_element(By.CSS_SELECTOR,'a[href*="goal=example"]').click()
+    WebDriverWait(driver,6).until(lambda d:d.find_element(By.ID,'dialog').get_attribute('open') is not None)
+    driver.find_element(By.CSS_SELECTOR,'#fields a[href*="experiment="]').click()
+    WebDriverWait(driver,6).until(lambda d:d.find_elements(By.CSS_SELECTOR,'#panel details[open]'))
+    driver.get(root+'/garden.html#profile')
+    click('进入试读／继续探索')
+    click('思维与认知　0/9')
+    click('偶尔')
+    driver.refresh()
+    click('进入试读／继续探索')
+    click('思维与认知　1/9')
+    click('暂存并返回模块')
+    click('结束本次并查看报告')
+    assert '暂时缺少足够信息' in driver.find_element(By.ID,'panel').text
+    for width,height,device in [(1440,960,'desktop'),(390,844,'mobile')]:
+        driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=height,deviceScaleFactor=1,mobile=False))
+        for page in ['home','support','thinking','action','lab']:
+            driver.get(root+'/garden.html#'+page)
+            WebDriverWait(driver,6).until(lambda d:d.find_element(By.ID,'letter').text.strip())
+            assert driver.execute_script('return document.documentElement.scrollWidth<=innerWidth'),(page,width)
+            driver.save_screenshot(str(out/f'{device}-garden-{page}.png'))
+
 finally:
     driver.quit()
     server.shutdown()

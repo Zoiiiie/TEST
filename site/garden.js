@@ -9,11 +9,11 @@
   const key = 'inner-garden-v1:'+identity;
   const defaults = () => ({favorites:[],feedback:{},history:[],sessions:[],personal:true,directions:[],traits:[]});
   const state = defaults();
-  try { Object.assign(state,JSON.parse(localStorage.getItem(key)) || {}); }
+  try { Object.assign(state,GardenLinks.state()); }
   catch { $('notice').textContent='成长记录读取失败，暂时停止写入。';return; }
   function save() {
     if(account()!==identity){location.reload();return;}
-    try { localStorage.setItem(key,JSON.stringify(state)); }
+    try { GardenLinks.save(state); }
     catch { $('notice').textContent='浏览器无法保存本次更改。你可以在隐私设置中导出记录。'; }
   }
   window.addEventListener('storage',e=>{if(account()!==identity||e.key===key)location.reload();});
@@ -62,10 +62,10 @@
     search.oninput=draw;draw();
   }
   function preferences(){
-    const host=$('preferences');host.replaceChildren(el('p','成长记录只保存在当前浏览器。共用同一浏览器和账号的人可以看到这些记录。'));
+    const host=$('preferences');host.replaceChildren(el('p','花园记录默认保存在本机。开启账号同步后，测评、说明书、实验与观察笔记也会随账号加密同步。'));
     const row=el('div',undefined,'actions');
     function check(label,on,fn){const wrap=el('label'),input=el('input');input.type='checkbox';input.checked=on;input.onchange=()=>fn(input.checked);wrap.append(input,document.createTextNode(label));return wrap;}
-    host.append(check('个性化推荐',state.personal,v=>{state.personal=v;save();}),check('结合最近的行动记录推荐',state.contextual!==false,v=>{state.contextual=v;save();}),el('p','我愿意多读的主题'));
+    host.append(check('此设备同步花园记录',GardenLinks.enabled(),v=>{try{GardenLinks.toggle(v,state);}catch(e){alert(e.message);preferences();}}),check('个性化推荐',state.personal,v=>{state.personal=v;save();}),check('结合最近的行动记录推荐',state.contextual!==false,v=>{state.contextual=v;save();}),el('p','我愿意多读的主题'));
     for(const cat of categories)row.append(check(cat,state.directions.includes(cat),v=>{state.directions=state.directions.filter(x=>x!==cat);if(v)state.directions.push(cat);save();}));
     const ops=el('div',undefined,'actions');
     ops.append(button('查看收藏',()=>{location.hash='favorites';route();}),button('清除推荐历史',()=>{if(confirm('清除寄语推荐历史？收藏将保留。')){state.history=[];delete state.daily;save();daily();}}),button('导出成长记录',()=>{
@@ -73,10 +73,12 @@
     }),button('删除本机成长记录',()=>{if(confirm('永久删除当前身份在本机保存的探索、行动、收藏及成长记录？')){localStorage.removeItem(key);sessionStorage.removeItem('garden-clock:'+identity);sessionStorage.removeItem('garden-task:'+identity);location.replace('garden.html');}}));
     host.append(row,ops);
   }
-  function route(){const hash=location.hash.slice(1),name=hash==='growth'?'lab':hash,host=$('panel');const render={profile:window.renderGardenProfile,manual:window.renderGardenManual,support:window.renderGardenSupport,thinking:window.renderGardenThinking,action:window.renderGardenAction,lab:window.renderGardenLab,favorites}[name];host.replaceChildren();host.hidden=!render;
+  function route(){const hash=location.hash.slice(1),name=hash==='growth'?'lab':hash,host=$('panel');const render={profile:window.renderGardenProfile,manual:window.renderGardenManual,support:window.renderGardenSupport,thinking:window.renderGardenThinking,action:window.renderGardenAction,lab:window.renderGardenLab,favorites}[name];host.replaceChildren();host.hidden=!render;const live=$('ongoing');live.replaceChildren();live.hidden=!!render;if(!render){live.append(el('h2','进行中的实验'));const rows=(state.lab?.experiments||[]).filter(e=>e.status==='进行中');if(!rows.length)live.append(el('p','目前没有进行中的实验。'));for(const e of rows){const a=el('a',e.name);a.href='garden.html?experiment='+encodeURIComponent(e.id)+'#lab';live.append(a);}}
     document.querySelectorAll('.paths a').forEach(a=>{if(a.hash===location.hash)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');});
     if(render){render(host,state,save);if(name==='profile'){const a=el('a','打开个人使用说明书');a.href='#manual';host.prepend(a);}host.focus({preventScroll:true});host.scrollIntoView({block:'start'});}
   }
+  window.addEventListener('sync:identity-changed',()=>location.reload());
+  window.addEventListener('sync:updated',()=>{if(account()!==identity){location.reload();return;}if(GardenLinks.enabled()){const remote=GardenLinks.shared();if(remote&&JSON.stringify(remote)!==JSON.stringify(state)){localStorage.setItem(key,JSON.stringify(remote));location.reload();}}});
   daily();preferences();route();window.addEventListener('hashchange',route);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(account()!==identity)location.reload();else if(state.daily?.date!==day())daily();}});
 })();

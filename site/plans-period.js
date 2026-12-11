@@ -6,7 +6,8 @@
     ['工作 Work', '职业发展 Mission', '财务 Money', '学习成长 Growth'],
     ['生活 Life', '兴趣与快乐 Joy', '时间安排 Time', '居住环境 Environment']
   ];
-  let selected = 'month';
+  const requested=new URLSearchParams(location.search);let jump=requested.get('goal');
+  let selected = requested.get('kind')==='year'?'year':'month';
   const tableViews={year:false,month:false};
   const expanded = new Map();
   const uid = () => crypto.randomUUID();
@@ -14,6 +15,8 @@
   const fraction = g => g.type === 'count' ? Math.round(100 * Number(g.actual || 0) / Number(g.target || 1)) : complete(g) ? 100 : 0;
   function render(ctx) {
     const {app, db, data, M, month, year, today, el, row, button, field, form, write, go} = ctx;
+    if(jump){const target=(selected==='year'?db.yearGoals:db.monthGoals)?.[jump];if(target){const period=target.month||String(target.year)+month.slice(4);if(period!==month){ctx.setMonth(period);return;}jump=null;queueMicrotask(()=>selected==='year'?yearlyForm(target):goalForm(target));}else jump=null;}
+    function experiments(goal){if(!goal)return;const box=document.getElementById('fields');for(const e of GardenLinks.state().lab?.experiments||[]){if(e.planId!==goal.id)continue;const a=el('a','成长实验 · '+e.name+' · '+e.status);a.href='garden.html?experiment='+encodeURIComponent(e.id)+'#lab';box.append(a);}}
     db.years ??= {}; db.months ??= {}; db.yearGoals ??= {}; db.monthGoals ??= {};
     const y = db.years[year] || {}, m = db.months[month] || {};
     const persistYear = () => db.years[year] ??= y;
@@ -66,7 +69,7 @@
     }
     function goalForm(goal, wish,categoryName='') {
       form(goal?'编辑月度目标':'新建月度目标',() => {
-        const title=field('目标名称','text',goal?.title || wish?.title || ''); title.required=true;
+        experiments(goal);const title=field('目标名称','text',goal?.title || wish?.title || ''); title.required=true;
         const date=field('目标月份','month',goal?.month || month);date.required=true;
         const category=field('分类（可选）','text',goal?.category || categoryName);
         const type=field('类型','select',goal?.type || 'check',{check:'完成型',count:'数量型'});
@@ -102,7 +105,7 @@
     }
     function yearlyForm(goal,wish,categoryName=''){
       form(goal?'编辑年度目标':'新建年度目标',()=>{
-        const title=field('目标名称','text',goal?.title||wish?.title||'');title.required=true;
+        experiments(goal);const title=field('目标名称','text',goal?.title||wish?.title||'');title.required=true;
         const date=field('目标日期（可选）','date',goal?.date||'');
         const category=field('分类','text',goal?.category||categoryName);const standard=field('完成标准','textarea',goal?.standard||wish?.how||'');
         const mode=field('进度来源','select',goal?.mode||'manual',{manual:'手动填写百分比',linked:'按关联月目标的完成数统计'});

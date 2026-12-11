@@ -113,7 +113,8 @@
       }
       if (timer.stage==='setup') {
         field.append(node('h2','行动空间'));
-        const mode=choose('行动模式',['启动','沉浸','减负','恢复'],timer.mode,v=>{timer.mode=v;persist();draw();});field.append(mode);
+        const modes=node('div');modes.className='garden-gallery';
+        for(const v of ['启动','沉浸','减负','恢复']){const pick=button(v,()=>{timer.mode=v;persist();draw();});pick.setAttribute('aria-pressed',timer.mode===v);modes.append(pick);}field.append(modes);
         if(timer.mode==='减负'){
           field.append(node('p','打开轻量视图，只保留你选中的今日重点。'));
           const light=node('a','进入每日待办的轻量模式');light.href='index.html?view=light';controls.append(light);return;

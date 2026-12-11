@@ -73,10 +73,10 @@
     host.replaceChildren(tag('h2','思维探索'),tag('p','从一件具体的小事开始，看看当时的想法、实际发生的事，以及还有哪些解释。'),actions(button('开始认知探索',()=>openTool(host,state,save,'facts',reset))));
     for(const group of ['常见的思考偏差','其他心理与行为倾向']){
       const section=tag('section');section.append(tag('h3',group));
-      for(const p of window.gardenPatterns.filter(x=>x.group===group)){
+      const grid=tag('div');grid.className='garden-gallery';section.append(grid);for(const p of window.gardenPatterns.filter(x=>x.group===group)){
         const d=tag('details');d.append(tag('summary',p.name),tag('small',p.english),tag('p',p.meaning));
         [['生活情境（虚构示例）',p.scenes],['为什么会这样想',p.reason],['应当认真对待的现实',p.limit],['可以怎样尝试',p.steps],['问问自己',p.questions],['一种可能的理解（示例）',p.alternative]].forEach(([k,v])=>field(k,v,d));
-        d.append(actions(button('试试「'+tools[p.tool][0]+'」',()=>openTool(host,state,save,p.tool,reset))),source(p.source));section.append(d);
+        d.append(actions(button('试试「'+tools[p.tool][0]+'」',()=>openTool(host,state,save,p.tool,reset))),source(p.source));const card=tag('article');card.append(tag('p',p.meaning),d,button('保存有效方法至说明书',()=>window.addGardenManual(state,save,{category:'思考方式',text:p.steps,ref:'pattern:'+p.name})));grid.append(card);
       }
       host.append(section);
     }

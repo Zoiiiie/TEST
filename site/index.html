@@ -19,7 +19,7 @@
 </main></div>
 <dialog id="delete-date-dialog"><form method="dialog"><h2>确认删除日期记录</h2><p id="delete-date-message"></p><menu><button class="btn" value="cancel" autofocus>取消</button><button class="btn danger" type="button" id="confirm-delete-date">确定删除</button></menu></form></dialog>
 <dialog id="editor"><form id="form"><h2 id="editorTitle"></h2><label id="branchField">分支类型<select id="branchType"><option value="subtask">子任务</option><option value="category">分类</option></select></label><label>名称<input id="name" maxlength="160" required></label><div id="taskFields"><label>重要程度<select id="priority"><option value="">未设置</option><option>重要且紧急</option><option>重要不紧急</option><option>紧急不重要</option><option>不紧急不重要</option><option id="legacy-priority" hidden></option></select></label><div class="time-pair"><label>开始时间<input type="time" id="time"></label><label>结束时间<input type="time" id="time-end"></label></div></div><label id="move-task-date-field">执行日期<input type="date" id="move-task-date"></label><label>备注<textarea id="notes" rows="3"></textarea></label><menu><button class="btn" type="button" id="restart-task" hidden>从今天继续</button><button class="btn danger" type="button" id="remove">删除</button><button class="btn" type="button" id="cancel">取消</button><button class="btn primary" type="submit">保存</button></menu></form></dialog>
-<script src="daily-content.js?v=daily"></script><script src="plans-model.js"></script><script>
+<script src="daily-content.js?v=daily"></script><script src="daily-carry.js"></script><script src="plans-model.js"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'daily-task-map-v1';
 const labels = {task:'大任务',category:'分类',subtask:'子任务'};
@@ -369,7 +369,7 @@ function renderDay(date){
     fold.textContent=body.hidden?'展开日期':'收起日期';fold.setAttribute('aria-expanded',String(!body.hidden));
   });
   fold.setAttribute('aria-controls',body.id);fold.setAttribute('aria-expanded',String(!body.hidden));summary.append(fold);
-  body.append(lightPanel,canvas);
+  body.append(DailyCarry.section(records,date,today(),()=>save()),lightPanel,canvas);
   for(const e of window.PlanModel?.entries(records)||[]){if(!e.date||e.date>=date||!(e.task.endDate>=date))continue;
     const label=element('label','',e.task.title+' · '+e.date+' 至 '+e.task.endDate);
     const check=document.createElement('input');check.type='checkbox';check.checked=!!e.task.done;check.onchange=()=>{PlanModel.change(e.task,check.checked?'done':'todo');save();};label.prepend(check);
@@ -437,12 +437,8 @@ byId('form').onsubmit = event => {
   const moveTo=byId('move-task-date').value;
   const origin=item&&window.PlanModel?.entries(records).find(e=>e.task===item)?.date||selectedDate;
   if(item&&!item.sopInstance&&moveTo&&moveTo!==origin){
-    let group='work';for(const name of Object.keys(groups))walkTasks(records[origin][name],entry=>{if(entry===item)group=name;});
-    const previous=origin;
-    if(item.endDate){const days=(Date.parse(item.endDate)-Date.parse(origin))/86400000;const end=new Date(Date.parse(moveTo)+Math.max(0,days)*86400000);item.endDate=end.toISOString().slice(0,10);}
-    items.splice(items.indexOf(item),1);
-    (records[moveTo]??={work:[],life:[]})[group].push(item);
-    (item.dateChanges??=[]).push({from:previous,to:moveTo,at:new Date().toISOString()});
+    const entry=PlanModel.entries(records).find(e=>e.task===item);
+    if(entry)DailyCarry.move(records,entry,moveTo);
     selectedDate=moveTo;localStorage.setItem(selectedDateKey,moveTo);
   }
   byId('editor').close();
