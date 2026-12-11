@@ -31,7 +31,8 @@
     const previous=shift(current,-1),meta=PlanModel.store(data),root=document.createElement('div'),entries=PlanModel.entries(data);
     const el=(tag,s)=>{const x=document.createElement(tag);x.textContent=s||'';return x;};
     const btn=(s,fn)=>{const b=el('button',s);b.className='btn';b.type='button';b.onclick=fn;return b;};
-    for(const e of entries){const history=e.task.dateChanges||[];for(const h of history.filter(x=>x.from===date)){const line=el('p',e.task.title+' · 已迁移至 '+h.to+(h.at?' · '+new Date(h.at).toLocaleString('zh-CN'):''));if(history.at(-1)===h&&e.date===h.to)line.append(btn('撤销迁移',()=>{undo(data,e);save();}));root.append(line);}}
+    const trail=el('details');trail.append(el('summary','查看迁移历史'));
+    for(const e of entries){const history=e.task.dateChanges||[];for(const h of history.filter(x=>x.from===date)){const line=el('p',e.task.title+' · 已迁移至 '+h.to+(h.at?' · '+new Date(h.at).toLocaleString('zh-CN'):''));if(history.at(-1)===h&&e.date===h.to)line.append(btn('撤销迁移',()=>{undo(data,e);save();}));trail.append(line);}}if(trail.children.length>1)root.append(trail);
     const list=entries.filter(e=>e.date&&e.date<date&&open(e.task)&&!e.task.sopInstance);
     const d=el('details'),s=el('summary','历史未完成任务 · '+list.length);d.append(s);root.append(d);
     if(!list.length){d.append(el('p','没有符合条件的历史任务。'));return root;}

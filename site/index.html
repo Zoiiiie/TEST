@@ -239,7 +239,7 @@ function itemTree(item, siblings, counts, path='') {
   edit.title = '编辑任务';
   node.append(button('+','btn mini add-branch',()=>addBranch('subtask',item.children),'为 '+item.title+' 添加分支'));
   node.append(edit);
-  tree.append(node);
+  tree.append(node);if(simpleDate===selectedDate){const standard=JSON.parse(sessionStorage.getItem('garden-standard:'+simpleDate)||'{}')[item.id];if(standard)tree.append(element('small','muted','本次标准 · '+standard));}
   if (item.children.length) {
     const descendants = element('div','children');
     chronological(item.children).forEach(child=>descendants.append(itemTree(child,item.children,counts,path+'/'+item.children.indexOf(child))));

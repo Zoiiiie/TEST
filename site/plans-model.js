@@ -9,6 +9,16 @@
   function walk(list,visit,date,group){for(const task of list||[]){if(task.type!=='category')visit({task,list,date,group});walk(task.children,visit,date,group);}}
   function entries(data){const all=[];for(const [d,day] of Object.entries(data)){if(dateKey(d))for(const g of ['work','life'])walk(day[g],x=>all.push(x),d,g);}
     walk(data[meta]?.backlog,x=>all.push(x),'','work');return all;}
+  function readWithTaskIds(){
+    const data=read(), missing=entries(data).filter(e=>!e.task.id);
+    if(missing.length){
+      const backup=key+':before-task-ids:'+(localStorage.getItem('daily-map-account-user-v1')||'local');
+      if(localStorage.getItem(backup)===null)localStorage.setItem(backup,JSON.stringify(data));
+      for(const e of missing)e.task.id=uuid();
+      write(data);
+    }
+    return data;
+  }
   function status(t){return t.done?'done':t.boardStatus==='done'?'todo':t.boardStatus||'todo';}
   function change(t,s){t.done=s==='done';t.boardStatus=s;}
   function put(data,t,date,group='work'){const list=date?((data[date]??={work:[],life:[]})[group]??=[]):store(data).backlog;list.push(t);}
@@ -33,5 +43,5 @@
   function labelFor(t,d){return d[meta]?.plans?.[t.planId]?.title||'';}
   function progress(d,p){if(p.progressMode==='manual')return '手动 '+(p.progress||0)+'%';const list=byPlan(d,p.id).filter(x=>!['archived','cancel'].includes(status(x.task))&&(!x.task.sopInstance||x.task.countProgress));
     return list.length?'任务 '+list.filter(x=>x.task.done).length+'/'+list.length+' · '+Math.round(100*list.filter(x=>x.task.done).length/list.length)+'%':'尚未拆分任务';}
-  window.PlanModel={read,write,store,task,entries,status,change,put,schedule,applies,ensureDate,makeInstance,cancelInstance,byPlan,labelFor,progress,uuid,today};
+  window.PlanModel={read,readWithTaskIds,write,store,task,entries,status,change,put,schedule,applies,ensureDate,makeInstance,cancelInstance,byPlan,labelFor,progress,uuid,today};
 })();

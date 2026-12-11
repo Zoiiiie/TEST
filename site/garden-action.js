@@ -134,9 +134,9 @@
         title.oninput=()=>{timer.title=title.value;persist();};label.append(title);
         const taskDate=node('input');taskDate.type='date';taskDate.setAttribute('aria-label','待办日期');
         const choices=node('select');choices.setAttribute('aria-label','关联具体待办');
-        const entries=PlanModel.entries(PlanModel.read()).filter(e=>e.date&&!e.task.done&&e.task.type!=='category'&&!['cancel','archived'].includes(e.task.boardStatus));
+        const entries=PlanModel.entries(PlanModel.readWithTaskIds()).filter(e=>e.date&&!e.task.done&&e.task.type!=='category'&&!['cancel','archived'].includes(e.task.boardStatus));
         taskDate.value=timer.taskDate||entries.find(e=>e.task.id===timer.taskId)?.date||PlanModel.today();
-        function listTasks(){choices.replaceChildren(new Option('独立行动',''));for(const e of entries.filter(e=>e.date===taskDate.value&&e.task.id))choices.add(new Option(e.task.title,e.task.id));choices.value=timer.taskId||'';}
+        function listTasks(){choices.replaceChildren(new Option('独立行动',''));for(const e of entries.filter(e=>e.date===taskDate.value))choices.add(new Option(e.task.title,e.task.id));choices.value=timer.taskId||'';}
         taskDate.onchange=()=>{timer.taskDate=taskDate.value;timer.taskId=null;listTasks();persist();};choices.onchange=()=>{timer.taskId=choices.value||null;if(timer.taskId)timer.title=title.value=choices.selectedOptions[0].text;persist();};listTasks();field.append(taskDate,choices);
         const duration=node('label','给自己 ');
         const select=node('select');
@@ -160,6 +160,12 @@
       field.append(node('h3',timer.title));
       if (timer.stage==='review') {
         field.append(node('p','本次计时会话 '+displayTime(timer.accumulated)+'。你可以记下真实体验，也可以直接离开。'));
+        if(timer.taskId){
+          const current=()=>{const data=PlanModel.read();return [data,PlanModel.entries(data).find(e=>e.task.id===timer.taskId)];};
+          const [data,entry]=current();if(entry&&!entry.task.done){
+            const dest=node('input');dest.type='date';dest.value=entry.date;dest.setAttribute('aria-label','重新安排至');
+            field.append(button('完成原任务',()=>{if(!confirm('标记这项待办为已完成？'))return;const [d,e]=current();if(e){PlanModel.change(e.task,'done');PlanModel.write(d);draw();}}),dest,button('重新安排',()=>{const [d,e]=current();if(e&&dest.value&&e.date!==dest.value&&confirm('移至 '+dest.value+'？')){DailyCarry.move(d,e,dest.value);PlanModel.write(d);draw();}}));
+          }}
         const response=node('p');
         function compare(){
           const {before,after}=timer;
@@ -202,7 +208,7 @@
       counter.setAttribute('role','timer');counter.setAttribute('aria-label','剩余时间');counter.style.cssText='display:block;font-size:2.5rem;font-variant-numeric:tabular-nums';
       field.append(counter);
       if (timer.stage==='running') {
-        controls.append(button('暂停',()=>{
+        controls.append(button('延长 5 分钟',()=>{timer.deadline+=300000;persist();draw();}),button('暂停',()=>{
           const now=Date.now();accrue(now);timer.remaining=Math.max(0,timer.deadline-now);timer.stage=timer.remaining?'paused':'elapsed';persist();draw();
         }));
         clock=setInterval(tick,250);if(Date.now()>=timer.deadline){tick();return;}

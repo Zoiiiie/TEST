@@ -37,6 +37,29 @@ try:
       PlanModel.write(data);
     """,today)
     driver.refresh()
+    driver.get(root+'/garden.html#workbench')
+    def tool(name):
+        driver.execute_script("const c=[...document.querySelectorAll('#panel article')].find(x=>x.querySelector('h3')?.textContent===arguments[0]);c.querySelector('button').click()",name)
+    tool('灾难化思维与现实检验')
+    driver.find_element(By.CSS_SELECTOR,'#panel textarea').send_keys('浏览器验收记录')
+    click('下一步')
+    driver.refresh()
+    click('继续 · 灾难化思维与现实检验')
+    click('返回上一步')
+    assert driver.find_element(By.CSS_SELECTOR,'#panel textarea').get_attribute('value')=='浏览器验收记录'
+    for _ in range(3): click('下一步')
+    click('保存并回顾')
+    click('保存为我的方法')
+    driver.get(root+'/garden.html#workbench')
+    driver.refresh()
+    tool('自我否定与证据重建')
+    click('下一步')
+    click('暂存并返回工作台')
+    tool('任务减负与取舍')
+    click('确认简化安排')
+    driver.switch_to.alert.accept()
+    WebDriverWait(driver,6).until(lambda d:'simple=' in d.current_url)
+    click('恢复完整视图')
     for width,height,device in [(1440,960,'desktop'),(390,844,'mobile')]:
         driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=height,deviceScaleFactor=1,mobile=False))
         for key,selector in [('plans','.goal-group'),('board','.calendar-grid'),('sops','.scroll-table'),('templates','.library-gallery')]:
@@ -100,7 +123,7 @@ try:
     driver.get(root+'/index.html')
     driver.execute_script("""
       const data=PlanModel.read(),key=arguments[0],t=PlanModel.task('昨日迁移验收');t.priority='重要不紧急';t.notes='保留备注';t.id='carry-sample';PlanModel.put(data,t,key);PlanModel.write(data);
-    """,(date.fromisoformat(today)-timedelta(days=1)).isoformat())
+    """,(date.fromisoformat(today)-timedelta(days=3)).isoformat())
     driver.refresh()
     driver.execute_script("const s=[...document.querySelectorAll('summary')].find(x=>x.textContent.startsWith('历史未完成任务'));s.parentElement.open=true")
     driver.execute_script("[...document.querySelectorAll('label')].find(x=>x.textContent==='昨日迁移验收').querySelector('input').click()")
@@ -108,7 +131,8 @@ try:
     driver.switch_to.alert.accept()
     driver.refresh()
     assert driver.execute_script("return PlanModel.entries(PlanModel.read()).filter(x=>x.task.id==='carry-sample').map(x=>x.date)") == [today]
-    driver.execute_script("document.querySelectorAll('#date-list button').forEach(b=>{if(b.textContent===arguments[0])b.click()})",(date.fromisoformat(today)-timedelta(days=1)).isoformat())
+    driver.execute_script("document.querySelectorAll('#date-list button').forEach(b=>{if(b.textContent===arguments[0])b.click()})",(date.fromisoformat(today)-timedelta(days=3)).isoformat())
+    driver.execute_script("[...document.querySelectorAll('summary')].find(x=>x.textContent==='查看迁移历史').click()")
     click('撤销迁移')
     assert driver.execute_script("return PlanModel.entries(PlanModel.read()).filter(x=>x.task.id==='carry-sample').map(x=>x.task.notes)")==['保留备注']
     driver.get(root+'/garden.html#lab')
@@ -132,6 +156,29 @@ try:
     click('暂存并返回模块')
     click('结束本次并查看报告')
     assert '暂时缺少足够信息' in driver.find_element(By.ID,'panel').text
+    driver.get(root+'/garden.html#workbench')
+    def tool(name):
+        driver.execute_script("const c=[...document.querySelectorAll('#panel article')].find(x=>x.querySelector('h3')?.textContent===arguments[0]);c.querySelector('button').click()",name)
+    tool('灾难化思维与现实检验')
+    driver.find_element(By.CSS_SELECTOR,'#panel textarea').send_keys('浏览器验收记录')
+    click('下一步')
+    driver.refresh()
+    click('继续 · 灾难化思维与现实检验')
+    click('返回上一步')
+    assert driver.find_element(By.CSS_SELECTOR,'#panel textarea').get_attribute('value')=='浏览器验收记录'
+    for _ in range(3): click('下一步')
+    click('保存并回顾')
+    click('保存为我的方法')
+    driver.get(root+'/garden.html#workbench')
+    driver.refresh()
+    tool('自我否定与证据重建')
+    click('下一步')
+    click('暂存并返回工作台')
+    tool('任务减负与取舍')
+    click('确认简化安排')
+    driver.switch_to.alert.accept()
+    WebDriverWait(driver,6).until(lambda d:'simple=' in d.current_url)
+    click('恢复完整视图')
     for width,height,device in [(1440,960,'desktop'),(390,844,'mobile')]:
         driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=height,deviceScaleFactor=1,mobile=False))
         for page in ['home','workbench','support','thinking','action','lab']:

@@ -62,7 +62,7 @@
     search.oninput=draw;draw();
   }
   function preferences(){
-    const host=$('preferences');host.replaceChildren(el('p','花园记录默认保存在本机。开启账号同步后，测评、说明书、实验与观察笔记也会随账号加密同步。'));
+    const host=$('preferences');host.replaceChildren(el('p','花园记录默认保存在本机。开启账号同步后，测评、说明书、实验与观察笔记也会随账号加密同步。工作台的练习草稿和方法卡仅保存在此设备；主动加入说明书或实验室的内容遵循对应栏目的同步设置。'));
     const row=el('div',undefined,'actions');
     function check(label,on,fn){const wrap=el('label'),input=el('input');input.type='checkbox';input.checked=on;input.onchange=()=>fn(input.checked);wrap.append(input,document.createTextNode(label));return wrap;}
     host.append(check('此设备同步花园记录',GardenLinks.enabled(),v=>{try{GardenLinks.toggle(v,state);}catch(e){alert(e.message);preferences();}}),check('个性化推荐',state.personal,v=>{state.personal=v;save();}),check('结合最近的行动记录推荐',state.contextual!==false,v=>{state.contextual=v;save();}),el('p','我愿意多读的主题'));
