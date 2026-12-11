@@ -9,6 +9,7 @@
   const TASKS='daily-task-map-v1',REFLECTIONS='daily-task-map-reflections-v1',DB_NAME='daily-map-knowledge';
   const originalSet=Storage.prototype.setItem;
   let active=false,busy=false,queued=false,timer;
+  const decisions=new Map();
   const status=text=>{const node=document.getElementById('status');if(node)node.textContent=text;};
   const stable=value=>JSON.stringify(value,(key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
   const safeJson=value=>{try{return JSON.parse(value)||{};}catch{return {};}}
@@ -60,32 +61,44 @@
   }
   async function collect(){
     return {
-      tasks:safeJson(localStorage.getItem(TASKS)),
-      reflections:safeJson(localStorage.getItem(REFLECTIONS)),
+      tasks:JSON.parse(localStorage.getItem(TASKS)||'{}'),
+      reflections:JSON.parse(localStorage.getItem(REFLECTIONS)||'{}'),
       knowledge:await readTopics()
     };
   }
-  async function writeKnowledge(knowledge){
+  async function writeKnowledge(knowledge,expected){
     await new Promise((resolve,reject)=>{
       const req=indexedDB.open(DB_NAME,2);
       req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{
         const db=req.result,tx=db.transaction(['topics','entries'],'readwrite');
         for(const name of ['topics','entries']){
-          const store=tx.objectStore(name);store.clear();
-          for(const item of knowledge?.[name]||[])store.put(item);
+          const store=tx.objectStore(name);
+          const before=new Map((expected?.[name]||[]).map(item=>[item.id,item]));
+          const after=new Map((knowledge?.[name]||[]).map(item=>[item.id,item]));
+          for(const id of new Set([...before.keys(),...after.keys()])){
+            if(stable(before.get(id))===stable(after.get(id)))continue;
+            const request=store.get(id);
+            request.onsuccess=()=>{
+              if(stable(request.result)!==stable(before.get(id))){queued=true;return;}
+              if(after.has(id))store.put(after.get(id));else store.delete(id);
+            };
+          }
         }
         tx.oncomplete=()=>{db.close();resolve();};
         tx.onerror=()=>{db.close();reject(tx.error);};
       };
     });
   }
-  async function apply(bundle){
+  async function apply(bundle,expected){
     active=true;
     try {
-    if(bundle.tasks)originalSet.call(localStorage,TASKS,JSON.stringify(bundle.tasks));
-    if(bundle.reflections)originalSet.call(localStorage,REFLECTIONS,JSON.stringify(bundle.reflections));
-    await writeKnowledge(bundle.knowledge||{topics:[],entries:[]});
+    for(const [part,key] of [['tasks',TASKS],['reflections',REFLECTIONS]]){
+      const current=JSON.parse(localStorage.getItem(key)||'{}');
+      if(stable(current)!==stable(expected[part])){queued=true;continue;}
+      if(stable(current)!==stable(bundle[part]))originalSet.call(localStorage,key,JSON.stringify(bundle[part]));
+    }
+    await writeKnowledge(bundle.knowledge,expected.knowledge);
     } finally {active=false;}
     window.dispatchEvent(new Event('sync:updated'));
   }
@@ -110,33 +123,33 @@
     }
     return result;
   }
-  function mergePlanValue(l,r,b){
+  function mergePlanValue(l,r,b,path=[],resolve=(p,l)=>l){
     if(stable(l)===stable(b))return r;
     if(stable(r)===stable(b)||stable(l)===stable(r))return l;
     if(Array.isArray(l)&&Array.isArray(r)){
       const lists=[l,r,b||[]];
-      if(lists.every(rows=>Array.isArray(rows)&&rows.every(item=>item&&typeof item.id==='string'))){
+      if(lists.every(rows=>Array.isArray(rows)&&rows.every(item=>item&&['string','number'].includes(typeof item.id)))){
         const maps=lists.map(rows=>Object.fromEntries(rows.map(item=>[item.id,item])));
-        return Object.values(mergePlanValue(...maps));
+        return Object.values(mergePlanValue(...maps,path,resolve));
       }
     }else if(l&&r&&typeof l==='object'&&typeof r==='object'){
       const result={};
       for(const k of new Set([...Object.keys(l),...Object.keys(r)])){
-        const value=mergePlanValue(l[k],r[k],b?.[k]);
+        const value=mergePlanValue(l[k],r[k],b?.[k],[...path,k],resolve);
         if(value!==undefined)result[k]=value;
       }
       return result;
     }
-    return l;
+    return resolve(path,l,r,b);
   }
-  function mergeBundle(local,remote,base){
+  function mergeBundle(local,remote,base,resolve){
     const result={};
-    result.tasks=mergePlanValue(local.tasks||{},remote.tasks||{},base?.tasks||{});
-    result.reflections=mergeReflectionMap(local.reflections,remote.reflections,base?.reflections);
-    const topics=mergeMap(
+    result.tasks=mergePlanValue(local.tasks||{},remote.tasks||{},base?.tasks||{},['待办与计划'],resolve);
+    result.reflections=mergePlanValue(local.reflections||{},remote.reflections||{},base?.reflections||{},['手记与花园'],resolve);
+    const topics=mergePlanValue(
       Object.fromEntries((local.knowledge?.topics||[]).map(item=>[item.id,item])),
       Object.fromEntries((remote.knowledge?.topics||[]).map(item=>[item.id,item])),
-      Object.fromEntries((base?.knowledge?.topics||[]).map(item=>[item.id,item]))
+      Object.fromEntries((base?.knowledge?.topics||[]).map(item=>[item.id,item])),['知识流分类'],(p,l,r,b)=>p.at(-1)==='html'&&typeof b==='string'?l:(resolve?resolve(p,l,r,b):l)
     );
     // Keep a second readable copy when two devices edit the same note offline.
     const remoteTopics=new Map((remote.knowledge?.topics||[]).map(t=>[t.id,t]));
@@ -150,10 +163,10 @@
         topics[copyId]={...other,id:copyId,name:(other.name||'未命名笔记')+'（另一设备的版本）'};
       }
     }
-    const entries=mergeMap(
+    const entries=mergePlanValue(
       Object.fromEntries((local.knowledge?.entries||[]).map((item,i)=>[item.id??'legacy-'+i,item])),
       Object.fromEntries((remote.knowledge?.entries||[]).map((item,i)=>[item.id??'legacy-'+i,item])),
-      Object.fromEntries((base?.knowledge?.entries||[]).map((item,i)=>[item.id??'legacy-'+i,item]))
+      Object.fromEntries((base?.knowledge?.entries||[]).map((item,i)=>[item.id??'legacy-'+i,item])),['知识流条目'],resolve
     );
     result.knowledge={topics:Object.values(topics),entries:Object.values(entries)};
     return result;
@@ -199,6 +212,7 @@
     const method=options.method||'GET',session=await activeSession();
     if(session){
       const row=await accountState(session);
+      if(!row||row.sync_id!==id)throw Error('同步账号与密钥不一致，请重新登录。');
       if(method==='GET')return {status:200,body:{bundle:row?.encrypted_bundle||null,revision:Number(row?.revision||0)}};
       const input=JSON.parse(options.body||'{}');
       const saved=await apiRequest('/rest/v1/rpc/save_daily_map_bundle',{method:'POST',session,body:{p_bundle:input.bundle,p_expected_revision:Number(input.revision||0)}});
@@ -206,6 +220,7 @@
       const current=await accountState(session);
       return {status:409,body:{revision:Number(current?.revision||0)}};
     }
+    if(localStorage.getItem(ACCOUNT_USER))throw Error('账号登录已过期，请重新登录后同步。');
     if(method==='GET'){
       const rows=await apiRequest('/rest/v1/rpc/get_daily_map_legacy_sync',{method:'POST',body:{p_sync_id:id}});
       const row=rows?.[0];return {status:200,body:{bundle:row?.encrypted_bundle||null,revision:Number(row?.revision||0)}};
@@ -218,18 +233,29 @@
   }
 
   async function syncNow(retries=2){
+    if(navigator.locks)return navigator.locks.request('flowlist-sync-v2',()=>runSync(retries));
+    return runSync(retries);
+  }
+  async function runSync(retries){
     if(busy){queued=true;return {ok:false,message:'同步正在进行，请稍后查看页面顶部状态。'};}
     const hex=localStorage.getItem(KEY);if(!hex)return {ok:false,message:'尚未设置个人同步口令。'};
     busy=true;
     try{
       const id=await identify(hex);
       for(let attempt=0;;attempt++){
-        const base=safeJson(localStorage.getItem(BASE)),revision=Number(localStorage.getItem(REV)||0);
+        const base=JSON.parse(localStorage.getItem(BASE)||'{}');
         const remoteData=(await requestRemote(id)).body;
         const remote=remoteData.bundle?await decode(remoteData.bundle,hex):null;
         const local=await collect();
         if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
-        const merged=remote&&remoteData.revision>revision?mergeBundle(local,remote,base):local;
+        const issues=[];
+        const resolve=(path,l,r)=>{
+          const key=JSON.stringify([id,path,l,r]);
+          if(decisions.has(key))return decisions.get(key)==='cloud'?r:l;
+          issues.push({key,path,local:l,cloud:r});return r;
+        };
+        const merged=remote?mergeBundle(local,remote,base,resolve):local;
+        if(issues.length){showConflicts(issues);throw Error('同步已暂停：请打开「同步」核对 '+issues.length+' 处差异。');}
         let savedRevision=remoteData.revision||0;
         if(!remote||stable(merged)!==stable(remote)){
           const bundle=await encode(merged,hex);
@@ -244,13 +270,19 @@
         if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
         const current=await collect();
         const next=stable(current)===stable(local)?merged:mergeBundle(current,merged,local);
-        if(stable(next)!==stable(current))await apply(next);
+        if(stable(next)!==stable(current))await apply(next,current);
         if(stable(next)!==stable(merged))queued=true;
         localStorage.setItem(BASE,JSON.stringify(merged));
         localStorage.setItem(REV,String(savedRevision));
+        const parts=[
+          ['每日待办与日程',v=>Object.fromEntries(Object.entries(v?.tasks||{}).filter(([k])=>k!=='@plans-v2'))],
+          ['计划中心',v=>v?.tasks?.['@plans-v2']],['手记与内在花园',v=>v?.reflections],['知识流',v=>v?.knowledge]
+        ];
+        const direction=(from,to)=>parts.filter(([,get])=>stable(get(from))!==stable(get(to))).map(([name])=>name).join('、')||'无变更';
+        syncReport.textContent='最近同步　上传：'+direction(remote,merged)+'；接收：'+direction(local,merged);
         break;
       }
-      const done='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+      decisions.clear();showConflicts([]);const done='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
       status(done);return {ok:true,message:done};
     }catch(error){const reason=error.message||'同步失败，请检查网络。';status(reason);return {ok:false,message:reason};}
     finally{busy=false;if(queued){queued=false;syncNow();}}
@@ -261,6 +293,27 @@
   document.body.append(dialog);
   const current=dialog.querySelector('.sync-current'),start=dialog.querySelector('.sync-start'),switchPane=dialog.querySelector('.sync-switch'),message=dialog.querySelector('.sync-message');
   const ACCOUNT_USER='daily-map-account-user-v1',accountAuth=dialog.querySelector('.account-auth'),accountCurrent=dialog.querySelector('.account-current'),accountStatus=dialog.querySelector('.account-status'),accountName=dialog.querySelector('.account-username'),accountPassword=dialog.querySelector('.account-password'),legacyPane=dialog.querySelector('.legacy-sync'),migrationFile=dialog.querySelector('.migration-file'),migrationStatus=dialog.querySelector('.migration-status');
+  const scope=document.createElement('details'),scopeTitle=document.createElement('summary');
+  scopeTitle.textContent='查看同步范围与方向';scope.open=true;scope.append(scopeTitle);
+  for(const text of ['同一账号的设备通过 Supabase 双向同步已保存的数据。','每日待办和计划看板共用任务；年度与月度目标、人生板块、习惯和打卡记录也参与同步。','手记及内在花园同步保存在手记数据中的记录；知识流同步已保存的分类、正文、图片和表格。','编辑器未保存的草稿、当前页面、展开状态和本机显示偏好留在设备上。']){const p=document.createElement('p');p.textContent=text;scope.append(p);}
+  const syncReport=document.createElement('p');scope.append(syncReport);
+  const issuesPane=document.createElement('section');
+  dialog.querySelector('.sync-intro').after(scope,issuesPane);
+  function exportBackup(bundle){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='FlowList-登录前本机备份-'+new Date().toISOString().slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
+  function showConflicts(issues){
+    issuesPane.replaceChildren();
+    for(const issue of issues){
+      const block=document.createElement('details'),name=document.createElement('summary');name.textContent=issue.path.join(' / ');block.append(name);
+      for(const [label,side,value] of [['保留本机','local',issue.local],['保留云端','cloud',issue.cloud]]){
+        const preview=document.createElement('pre');preview.style.whiteSpace='pre-wrap';preview.style.overflowWrap='anywhere';preview.textContent=JSON.stringify(value,null,2)??'（已删除）';
+        const choose=document.createElement('button');choose.type='button';choose.textContent=label;choose.onclick=()=>{decisions.set(issue.key,side);block.remove();if(!issuesPane.childElementCount)syncNow();};block.append(preview,choose);
+      }
+      issuesPane.append(block);
+    }
+  }
   let legacyMigration=null;
   migrationFile.onchange=async()=>{legacyMigration=null;const file=migrationFile.files?.[0];if(!file){migrationStatus.textContent='';return;}try{const record=JSON.parse(await file.text());if(record?.format!=='daily-map-account-migration-v1'||!record?.username||!record?.password_salt||!record?.sync_id||!record?.wrapped_key)throw new Error('备份文件格式不正确。');if(!/^[a-f0-9]{64}$/.test(record.sync_id)||!record.wrapped_key.iv||!record.wrapped_key.data)throw new Error('备份文件缺少有效的加密密钥数据。');legacyMigration=record;migrationStatus.textContent='已读取 '+file.name+'。注册时会在本机解锁并迁移旧数据。';}catch(error){migrationStatus.textContent=error.message||'无法读取迁移文件。';}};
   function showCurrent(){
@@ -347,16 +400,32 @@
       requireSupabase();message.textContent='正在登录…';
       const email=await accountEmail(username);
       const result=await authRequest('/auth/v1/token?grant_type=password',{email,password});
-      const session=saveSession(result),row=await accountState(session);
+      const session=result,row=await accountState(session);
       if(!row)throw new Error('账号已登录，但同步资料尚未初始化。请从已有数据设备导入一次历史备份。');
       let wrappedKey=row.wrapped_key;
       if(typeof wrappedKey==='string')wrappedKey=JSON.parse(wrappedKey);
       const syncKey=await unwrapSyncKey(wrappedKey,password,row.password_salt);
       if(await identify(syncKey)!==row.sync_id)throw new Error('账号同步密钥校验失败，请检查账号密码或历史备份。');
       const oldKey=localStorage.getItem(KEY);
-      if(oldKey&&oldKey!==syncKey&&!confirm('此设备将切换到账号「'+row.username+'」的同步数据。本机现有记录会保留并合并，同一天冲突时优先保留本机内容。继续吗？')){await authRequest('/auth/v1/logout',{});message.textContent='已取消登录。';return;}
-      if(!oldKey&&await hasLocalContent()&&!confirm('此设备已有本地待办、手记或知识流。登录后将与账号数据合并，同一天冲突时优先保留本机内容。继续吗？')){await authRequest('/auth/v1/logout',{});message.textContent='已取消登录。';return;}
-      if(oldKey!==syncKey){localStorage.removeItem(REV);localStorage.removeItem(BASE);}
+      if(busy)throw Error('当前同步正在进行，请稍后重新登录。');
+      if(oldKey!==syncKey || !localStorage.getItem(BASE)){
+        const local=await collect();
+        if(row.encrypted_bundle){
+          const cloud=await decode(row.encrypted_bundle,syncKey);
+          if(stable(local)!==stable(cloud)){
+            if(!confirm('首次连接或重新连接时优先读取云端。此设备当前内容会先导出为本地 JSON 备份，再载入账号数据。继续？')){message.textContent='已取消，设备和云端内容均已保留。';return;}
+            exportBackup(local);
+          }
+          // A cloud-first read treats the current snapshot as unchanged at login.
+          localStorage.setItem(BASE,JSON.stringify(local));localStorage.setItem(REV,'0');
+        }else{
+          if((oldKey&&oldKey!==syncKey)||await hasLocalContent()){
+            if(!confirm('此账号云端为空。将本机已保存的内容上传至该账号？')){message.textContent='已取消登录。';return;}
+          }
+          localStorage.removeItem(BASE);localStorage.removeItem(REV);
+        }
+      }
+      saveSession(result);
       localStorage.setItem(KEY,syncKey);localStorage.setItem(ACCOUNT_USER,session.user.id);accountPassword.value='';
       window.dispatchEvent(new Event('sync:identity-changed'));showCurrent();setAccountView({id:session.user.id,username:row.username});
       message.textContent='正在连接账号数据…';const syncResult=await syncNow();message.textContent=syncResult.ok?'登录成功并完成同步。':'已登录，但同步失败：'+syncResult.message;
@@ -365,7 +434,7 @@
   async function logoutAccount(){
     try{const session=await activeSession();if(session)await authRequest('/auth/v1/logout',{},session);}catch{}
     for(const name of [KEY,REV,BASE,PREV,ACCOUNT_USER,SESSION])localStorage.removeItem(name);
-    accountPassword.value='';setAccountView(null);showCurrent();status('已退出网页账号，本机记录仍保留');message.textContent='已退出账号。';
+    decisions.clear();showConflicts([]);syncReport.textContent='';accountPassword.value='';setAccountView(null);showCurrent();status('已退出网页账号，本机记录仍保留');message.textContent='已退出账号。';
   }
 
   button.onclick=()=>{showCurrent();dialog.showModal();refreshAccount();};
@@ -391,7 +460,7 @@
     const code=input.value.replace(/[\s\u200B-\u200D\uFEFF]/g,'').toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(code)){message.textContent='请输入完整的 64 位口令。';input.focus();return;}
     const old=localStorage.getItem(KEY);
-    if(old&&old!==code&&!confirm('此设备将切换到输入的口令。本机现有待办、手记和知识流会保留，并与该口令下的数据合并；同一天内容冲突时优先保留本机内容。继续吗？'))return;
+    if(old&&old!==code&&!confirm('此设备将切换到输入的口令。本机现有待办、手记和知识流会保留，并与该口令下的数据合并；同一字段发生冲突时需要选择保留的版本。继续吗？'))return;
     if(old!==code){localStorage.removeItem(REV);localStorage.removeItem(BASE);}
     localStorage.setItem(KEY,code);window.dispatchEvent(new Event('sync:identity-changed'));showCurrent();
     message.textContent='正在连接此口令的同步数据…';
