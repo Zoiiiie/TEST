@@ -141,7 +141,7 @@ function openEditor(type, items, item, attach, chooseBranch = false) {
   byId('taskFields').hidden = type === 'category';
   byId('restart-task').hidden = !item || type === 'category' || selectedDate >= today();
   byId('move-task-date-field').hidden=!item||Boolean(item.sopInstance);
-  byId('move-task-date').value=selectedDate;
+  byId('move-task-date').value=window.PlanModel?.entries(records).find(e=>e.task===item)?.date||selectedDate;
   byId('remove').hidden = !item;
   byId('editor').showModal();
   byId('name').focus();
@@ -276,7 +276,7 @@ byId('restart-task').onclick=()=>{
   const date=today();
   let group;
   for(const name of Object.keys(groups)){
-    walkTasks(records[selectedDate][name],item=>{if(item===source)group=name;});
+    walkTasks(records[origin][name],item=>{if(item===source)group=name;});
   }
   if(!group || !confirm('将「'+source.title+'」作为今天的一项任务继续？原日期的记录会保留。'))return;
   const origin=source.gardenSeries||crypto.randomUUID();
@@ -369,7 +369,12 @@ function renderDay(date){
     fold.textContent=body.hidden?'展开日期':'收起日期';fold.setAttribute('aria-expanded',String(!body.hidden));
   });
   fold.setAttribute('aria-controls',body.id);fold.setAttribute('aria-expanded',String(!body.hidden));summary.append(fold);
-  body.append(lightPanel,canvas,reflectionsArea,archiveAction(date));entry.append(summary,body);
+  body.append(lightPanel,canvas);
+  for(const e of window.PlanModel?.entries(records)||[]){if(!e.date||e.date>=date||!(e.task.endDate>=date))continue;
+    const label=element('label','',e.task.title+' · '+e.date+' 至 '+e.task.endDate);
+    const check=document.createElement('input');check.type='checkbox';check.checked=!!e.task.done;check.onchange=()=>{PlanModel.change(e.task,check.checked?'done':'todo');save();};label.prepend(check);
+    body.append(label,button('编辑跨日任务','btn',()=>openEditor(e.task.type,e.list,e.task,null)));}
+  body.append(reflectionsArea,archiveAction(date));entry.append(summary,body);
   return entry;
 }
 function deleteDate(date){
@@ -384,6 +389,9 @@ function selectDate(date,focus=false){selectedDate=date;localStorage.setItem(sel
 function render(){
   byId('status').textContent=storageAvailable?'本机已保存 · 可用“同步”连接其他设备':'存储不可用，当前修改仅保存在本次打开期间';
   const dates=[...new Set([today(),...Object.keys(records),...Object.keys(reflections)])].filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort().reverse();
+  const extra=new Set(dates);
+  for(const e of window.PlanModel?.entries(records)||[]){if(!e.date||!e.task.endDate)continue;for(let day=Date.parse(e.date)+86400000;day<=Date.parse(e.task.endDate);day+=86400000)extra.add(new Date(day).toISOString().slice(0,10));}
+  dates.splice(0,dates.length,...Array.from(extra).sort().reverse());
   if(!dates.includes(selectedDate))selectedDate=dates[0]||today();
   localStorage.setItem(selectedDateKey,selectedDate);
   byId('date-list').replaceChildren(...dates.map(date=>{const item=button(date,'date-nav-item',()=>selectDate(date,true));item.setAttribute('aria-keyshortcuts','Delete');if(date===selectedDate)item.setAttribute('aria-current','true');return item;}));
@@ -427,9 +435,11 @@ byId('form').onsubmit = event => {
   Object.assign(target,{type,title,priority,time:type === 'category' ? '' : byId('time').value,endTime:type === 'category' ? '' : byId('time-end').value,notes:byId('notes').value.trim()});
   if (!item) { items.push(target); attach?.(); }
   const moveTo=byId('move-task-date').value;
-  if(item&&!item.sopInstance&&moveTo&&moveTo!==selectedDate){
-    let group='work';for(const name of Object.keys(groups))walkTasks(records[selectedDate][name],entry=>{if(entry===item)group=name;});
-    const previous=selectedDate;
+  const origin=item&&window.PlanModel?.entries(records).find(e=>e.task===item)?.date||selectedDate;
+  if(item&&!item.sopInstance&&moveTo&&moveTo!==origin){
+    let group='work';for(const name of Object.keys(groups))walkTasks(records[origin][name],entry=>{if(entry===item)group=name;});
+    const previous=origin;
+    if(item.endDate){const days=(Date.parse(item.endDate)-Date.parse(origin))/86400000;const end=new Date(Date.parse(moveTo)+Math.max(0,days)*86400000);item.endDate=end.toISOString().slice(0,10);}
     items.splice(items.indexOf(item),1);
     (records[moveTo]??={work:[],life:[]})[group].push(item);
     (item.dateChanges??=[]).push({from:previous,to:moveTo,at:new Date().toISOString()});
@@ -440,7 +450,7 @@ byId('form').onsubmit = event => {
 };
 function deleteItem(item, items) {
   const index = items.indexOf(item);
-  if (index < 0 || item.children.length && !confirm('删除「'+item.title+'」及其下级内容？')) return;
+  if (index < 0 || !confirm('从每日待办和计划看板删除「'+item.title+'」及其下级内容？')) return;
   window.PlanModel?.cancelInstance(item,records);
   items.splice(index,1);
   if (byId('editor').open) byId('editor').close();

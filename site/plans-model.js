@@ -2,7 +2,7 @@
   'use strict';
   const key='daily-task-map-v1', meta='@plans-v2', uuid=()=>crypto.randomUUID();
   const dateKey=s=>/^\d{4}-\d\d-\d\d$/.test(s);
-  const today=(zone=Intl.DateTimeFormat().resolvedOptions().timeZone)=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const today=(zone='Asia/Shanghai')=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   function read(){const data=JSON.parse(localStorage.getItem(key)||'{}');if(!data||Array.isArray(data)||typeof data!=='object')throw Error('待办数据格式无法读取');return data;}
   function write(data){localStorage.setItem(key,JSON.stringify(data));}
   function store(d){return d[meta]??={plans:{},sops:{},templates:{},favorites:{},backlog:[],canceled:{}};}
