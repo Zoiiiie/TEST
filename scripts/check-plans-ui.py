@@ -53,6 +53,15 @@ try:
     assert '2/3' in driver.find_element(By.CSS_SELECTOR,'.goal-table').text
     click('年度计划')
     assert '年度目标看板' in driver.find_element(By.ID,'app').text
+    cards=driver.find_elements(By.CSS_SELECTOR,'.month-progress-grid button')
+    assert len(cards)==12 and '0 / 1' in cards[int(today[5:7])-1].text
+    click('‹ 上一年')
+    assert driver.find_element(By.CSS_SELECTOR,'#period-nav input').get_attribute('value')==str(int(today[:4])-1)
+    first=driver.find_element(By.CSS_SELECTOR,'.month-progress-grid button')
+    assert '创建月度计划' in first.text
+    first.click()
+    assert driver.find_element(By.CSS_SELECTOR,'#period-nav input').get_attribute('value')==str(int(today[:4])-1)+'-01'
+    click('本月')
     view('sops','.scroll-table')
     click('周打卡')
     cell=driver.find_element(By.CSS_SELECTOR,f'button[aria-label="阅读 {today}"]')
