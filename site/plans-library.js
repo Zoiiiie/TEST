@@ -4,7 +4,7 @@ const presets=[
  ['通用月度计划','月度',['本月重点','月末复盘']],['学习与成长计划','目标',['阅读 3 本书','完成一份学习总结']],
  ['工作与生活平衡','目标',['完成工作复盘','安排一次休息']],['月度日程安排','日程',['月初规划','月末回顾']],
  ['日常生活习惯','习惯',['阅读','散步','整理桌面']],['学习习惯','习惯',['阅读','英语练习','学习记录']]];
-function render(c){const {app,el,row,button,form,field,M,data,db,month}=c;const grid=el('div',undefined,'grid');app.append(grid);
+function render(c){const {app,el,row,button,form,field,M,data,db,month}=c;const grid=el('div',undefined,'grid library-gallery');app.append(grid);
 for(const [name,type,items] of presets){const a=el('article');a.append(el('small',type),el('h3',name),el('p',items.join(' · ')),button('预览与使用',()=>form(name,()=>{const target=field('应用到月份','month',month);target.required=true;const chosen=items.map(v=>field(v,'checkbox',true)),dup=field('同名项目','select','skip',{skip:'跳过',new:'另建'});return ()=>{const mo=target.value,y=mo.slice(0,4);
 items.forEach((title,i)=>{if(!chosen[i].checked)return;
 if(type==='年度'||type==='月度'){const doc=type==='年度'?(db.years[y]??={}):(db.months[mo]??={});(doc.templateSections??={})[title]??='';return;}

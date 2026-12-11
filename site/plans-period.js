@@ -105,6 +105,11 @@
       });
     }
     function annual() {
+      const atlas=el('div',undefined,'year-atlas');
+      for(let i=1;i<=12;i++){const key=year+'-'+String(i).padStart(2,'0'),card=el('article'),cal=el('div',undefined,'mini-calendar');card.append(button(i+' 月',()=>{selected='month';ctx.setMonth(key);}));
+      for(const w of '一二三四五六日')cal.append(el('small',w));for(let j=0;j<(new Date(key+'-01T12:00:00').getDay()+6)%7;j++)cal.append(el('span'));
+      for(const d of PlanHabits.dates(key))cal.append(el('span',String(Number(d.slice(8))),d===today?'today':''));card.append(cal);atlas.append(card);}
+      app.append(section(year+' 年 · 全年日历','atlas',false,atlas));
       const nav=row(button('添加或打开年份',()=>form('选择年度',()=>{
         const n=field('年份','number',year);n.min=1000;n.max=9999;n.required=true;
         return ()=>{const k=n.value;if(!/^\d{4}$/.test(k))throw Error('请输入四位年份。');db.years[k]??={};queueMicrotask(()=>ctx.setMonth(k+month.slice(4)));};
@@ -129,12 +134,12 @@
       });
       const scroll=el('div',undefined,'table-scroll');scroll.style.overflowX='auto';scroll.append(table);areaWrap.append(scroll,button('添加人生板块',()=>{areas.push({id:uid(),domain:'',sub:'',review:'',direction:''});saveAreas();write();}));
       app.append(section('人生板块规划','areas',false,areaWrap));
-      const ag=el('div');ag.append(button('添加年度目标',()=>yearlyForm()));
-      for(const g of annualGoals){
+      const ag=el('div'),annualBoard=el('div',undefined,'goal-board');ag.append(button('添加年度目标',()=>yearlyForm()));
+      ag.append(annualBoard);for(const g of annualGoals){
         const linked=Object.values(db.monthGoals).filter(v=>v.annualId===g.id&&!v.archived),done=linked.filter(complete).length;
         const pct=g.mode==='linked'?(linked.length?Math.round(100*done/linked.length):null):g.progress||0;
-        const c=panel(g.title);c.append(el('p',g.mode==='linked'?(linked.length?'按关联月目标统计 · '+done+'/'+linked.length+' 项完成（'+pct+'%）':'尚未关联有效月目标'):'手动进度 · '+pct+'%'));if(pct!==null)c.append(goalBar(pct));if(g.date)c.append(el('p','目标日期 · '+g.date));if(g.standard)c.append(el('p',g.standard));if(linked.length)c.append(el('small',linked.map(v=>v.month+' '+v.title).join('、')));c.append(row(button('编辑',()=>yearlyForm(g)),button('删除',()=>removeQuestion('删除此年度目标？已关联的月目标会保留。',()=>{delete db.yearGoals[g.id];Object.values(db.monthGoals).forEach(v=>{if(v.annualId===g.id)v.annualId='';});}))));ag.append(c);
-      }app.append(section('年度目标','annualGoals',true,ag));
+        const c=panel(g.title);c.append(el('p',g.mode==='linked'?(linked.length?'按关联月目标统计 · '+done+'/'+linked.length+' 项完成（'+pct+'%）':'尚未关联有效月目标'):'手动进度 · '+pct+'%'));if(pct!==null)c.append(goalBar(pct));if(g.date)c.append(el('p','目标日期 · '+g.date));if(g.standard)c.append(el('p',g.standard));if(linked.length)c.append(el('small',linked.map(v=>v.month+' '+v.title).join('、')));c.append(row(button('编辑',()=>yearlyForm(g)),button('删除',()=>removeQuestion('删除此年度目标？已关联的月目标会保留。',()=>{delete db.yearGoals[g.id];Object.values(db.monthGoals).forEach(v=>{if(v.annualId===g.id)v.annualId='';});}))));annualBoard.append(c);
+      }app.append(section('年度目标看板','annualGoals',true,ag));
       const wishes=el('div');function wishForm(w){form(w?'编辑愿望':'添加想做的事',()=>{const title=field('想做的事','text',w?.title);title.required=true;const reason=field('为什么想做','textarea',w?.reason),how=field('大致怎么做','textarea',w?.how);return ()=>{if(!title.value.trim())throw Error('请填写愿望名称。');const doc=persistYear(),o=w||{id:uid()};Object.assign(o,{title:title.value.trim(),reason:reason.value,how:how.value});if(!w)(doc.wishes??=[]).push(o);};});}
       wishes.append(button('添加想做的事',()=>wishForm()));for(const w of y.wishes||[]){const c=panel(w.title);if(w.reason)c.append(el('p',w.reason));if(w.how)c.append(el('p',w.how));const actions=row(button('编辑',()=>wishForm(w)),button('删除',()=>removeQuestion('删除这项愿望？',()=>{persistYear().wishes=y.wishes.filter(x=>x!==w);})));const converted=w.converted&&(w.converted.type==='month'?db.monthGoals:db.yearGoals)[w.converted.id];if(converted)c.append(el('small','已转为目标 · '+converted.title));else actions.append(button('转为年度目标',()=>yearlyForm(null,w)),button('转为月度目标',()=>goalForm(null,w)));c.append(actions);wishes.append(c);}app.append(section('想做的事','wishes',false,wishes));
       const principles=el('div');principles.append(editor('不做清单',y.avoid,v=>{persistYear().avoid=v;}),editor('想练习的原则',y.principles,v=>{persistYear().principles=v;}));app.append(section('不做清单与想练习的原则','principles',false,principles));
@@ -158,10 +163,10 @@
     if(items.length<3)top.append(button('添加重点',()=>form('本月重点',()=>{const choices={'':'独立重点'};for(const g of activeGoals)choices['goal:'+g.id]=g.title;for(const e of monthlyTasks)if(e.task.id)choices['task:'+e.task.id]=e.task.title;
       const ref=field('关联项目','select','',choices),title=field('独立重点名称');return ()=>{const idx=ref.value.indexOf(':'),type=idx<0?'text':ref.value.slice(0,idx),id=ref.value.slice(idx+1);if(type==='text'&&!title.value.trim())throw Error('请输入重点名称');if(id&&items.some(t=>t.type===type&&t.ref===id))throw Error('已经添加此重点');persistMonth().top=[...items,{id:uid(),type,ref:id,title:title.value.trim()}];};})));
     const overview=el('div',undefined,'grid');const mini=panel(month),cal=el('div',undefined,'mini-calendar');for(const day of '一二三四五六日')cal.append(el('small',day));for(let i=0;i<(new Date(month+'-01T12:00:00').getDay()+6)%7;i++)cal.append(el('span'));for(const d of PlanHabits.dates(month))cal.append(el('span',String(Number(d.slice(8))),d===today?'today':''));mini.append(cal);overview.append(mini,top,summary);app.append(overview,row(el('h2','本月目标'),button('+ 新目标',()=>goalForm())));
-    for(const g of goals){const c=panel(g.title);const update=n=>{g.actual=Math.max(0,Number(g.actual||0)+n);write();};
+    const monthBoard=el('div',undefined,'goal-board');app.append(monthBoard);for(const g of goals){const c=panel(g.title);c.prepend(el('small',g.category||'月度目标'));c.append(el('strong',fraction(g)+'%'));const update=n=>{g.actual=Math.max(0,Number(g.actual||0)+n);write();};
       c.append(row(el('span',g.archived?'已归档':complete(g)?'已完成':'进行中'),goalBar(fraction(g)),el('span',g.type==='count'?g.actual+'/'+g.target+' '+(g.unit||''):'')));
       if(!g.archived)c.append(g.type==='count'?row(button('−1',()=>update(-1)),button('+1',()=>update(1))):button(complete(g)?'取消完成':'完成',()=>{toggle(g);write();}));
-      c.append(row(button('编辑',()=>goalForm(g)),button(g.archived?'恢复':'归档',()=>{g.archived=!g.archived;write();}),button('删除',()=>removeQuestion('删除月度目标及其重点引用？',()=>{dropTopReferences(g.id);delete db.monthGoals[g.id];}))));app.append(c);}
+      c.append(row(button('编辑',()=>goalForm(g)),button(g.archived?'恢复':'归档',()=>{g.archived=!g.archived;write();}),button('删除',()=>removeQuestion('删除月度目标及其重点引用？',()=>{dropTopReferences(g.id);delete db.monthGoals[g.id];}))));monthBoard.append(c);}
     const preview=panel('本月日程');monthlyTasks.sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5).forEach(e=>preview.append(el('p',e.date+'　'+e.task.title)));preview.append(button('查看完整日历',()=>go('board')));app.append(preview,button('查看习惯打卡',()=>go('sops')));
     const review=el('div');for(const [key,label] of [['gain','本月收获'],['adjust','需要调整的地方'],['next','下月想关注的事']])review.append(editor(label,m[key],v=>{persistMonth()[key]=v;}));app.append(section('月末复盘','review',false,review));
   }

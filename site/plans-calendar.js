@@ -9,9 +9,16 @@ function card(e,compact=false){const t=e.task,cb=el('input');cb.type='checkbox';
 const choices=el('datalist');choices.id='category-list';for(const v of new Set(['工作','学习','生活','健康','其他',...entries.map(e=>e.task.calendarCategory).filter(Boolean)]))choices.append(new Option(v,v));app.append(choices,row(...['日历','待完成清单','全部任务'].map(v=>button(v,()=>{mode=v;c.render();})),button('+ 新任务',()=>edit(null,mode==='日历'?(selected.startsWith(month)?selected:today.startsWith(month)?today:dates[0]):''))));
 if(mode!=='日历'){if(mode==='全部任务'){const sel=el('select');['全部','已完成','未完成'].forEach(v=>sel.add(new Option(v,v)));sel.value=filter;sel.onchange=()=>{filter=sel.value;c.render();};app.append(sel);}const list=entries.filter(e=>mode==='待完成清单'?!e.task.done:filter==='全部'||!!e.task.done===(filter==='已完成'));if(!list.length)app.append(el('p','暂无任务'));list.forEach(e=>app.append(card(e)));return;}
 if(!selected.startsWith(month))selected=today.startsWith(month)?today:dates[0];
+function openDay(d){
+ selected=d;const dialog=el('dialog');dialog.className='day-sheet';dialog.setAttribute('aria-label',d+' 的任务');
+ const list=tasks(d);dialog.append(row(el('h2',d+' · 星期'+'日一二三四五六'[new Date(d+'T12:00:00').getDay()]),button('关闭',()=>dialog.close())));
+ if(!list.length)dialog.append(el('p','当天暂无安排'));
+ for(const e of list){const t=e.task;dialog.append(button((t.done?'✓　':'○　')+t.title,()=>{dialog.close();edit(e);}));if(t.notes)dialog.append(el('p',t.notes));}
+ dialog.append(button('+ 新任务',()=>{dialog.close();edit(null,d);}));dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+}
 const wrap=el('div',undefined,'calendar-wrap'),grid=el('div',undefined,'calendar-grid');wrap.append(grid);app.append(wrap);
 for(const name of '一二三四五六日')grid.append(el('strong',name));const off=(new Date(dates[0]+'T12:00:00').getDay()+6)%7;for(let i=0;i<off;i++)grid.append(el('div'));
-for(const d of dates){const cell=el('div',undefined,'calendar-cell');if(d===today)cell.classList.add('today');cell.append(row(button(d.slice(8),()=>{selected=d;c.render();}),button('+',()=>edit(null,d))));cell.onclick=ev=>{if(ev.target===cell)edit(null,d);};const list=tasks(d);list.slice(0,2).forEach(e=>cell.append(card(e,true)));if(list.length>2)cell.append(button('+'+(list.length-2)+' 项',()=>{selected=d;c.render();}));grid.append(cell);}
+for(const d of dates){const cell=el('div',undefined,'calendar-cell');if(d===today)cell.classList.add('today');cell.append(row(button(d.slice(8),()=>openDay(d)),button('+',()=>edit(null,d))));cell.onclick=ev=>{if(ev.target===cell)edit(null,d);};const list=tasks(d);list.slice(0,2).forEach(e=>cell.append(card(e,true)));if(list.length>2)cell.append(button('+'+(list.length-2)+' 项',()=>openDay(d)));grid.append(cell);}
 app.append(el('h3',selected));const day=tasks(selected);if(!day.length)app.append(el('p','当天暂无安排'));day.forEach(e=>app.append(card(e)));
 }
 window.PlanCalendar={render};
