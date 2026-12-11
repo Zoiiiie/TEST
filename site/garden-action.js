@@ -132,6 +132,12 @@
         const label=node('label','这次想做什么 ');
         const title=node('input');title.maxLength=160;title.placeholder='写下任务名称';title.value=timer.title;
         title.oninput=()=>{timer.title=title.value;persist();};label.append(title);
+        const taskDate=node('input');taskDate.type='date';taskDate.setAttribute('aria-label','待办日期');
+        const choices=node('select');choices.setAttribute('aria-label','关联具体待办');
+        const entries=PlanModel.entries(PlanModel.read()).filter(e=>e.date&&!e.task.done&&e.task.type!=='category'&&!['cancel','archived'].includes(e.task.boardStatus));
+        taskDate.value=timer.taskDate||entries.find(e=>e.task.id===timer.taskId)?.date||PlanModel.today();
+        function listTasks(){choices.replaceChildren(new Option('独立行动',''));for(const e of entries.filter(e=>e.date===taskDate.value&&e.task.id))choices.add(new Option(e.task.title,e.task.id));choices.value=timer.taskId||'';}
+        taskDate.onchange=()=>{timer.taskDate=taskDate.value;timer.taskId=null;listTasks();persist();};choices.onchange=()=>{timer.taskId=choices.value||null;if(timer.taskId)timer.title=title.value=choices.selectedOptions[0].text;persist();};listTasks();field.append(taskDate,choices);
         const duration=node('label','给自己 ');
         const select=node('select');
         for (const n of ['2','5','10','15','25','45','custom']) select.add(new Option(n==='custom'?'自定义':n+' 分钟',n));

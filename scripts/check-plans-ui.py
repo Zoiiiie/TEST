@@ -102,8 +102,10 @@ try:
       const data=PlanModel.read(),key=arguments[0],t=PlanModel.task('昨日迁移验收');t.priority='重要不紧急';t.notes='保留备注';t.id='carry-sample';PlanModel.put(data,t,key);PlanModel.write(data);
     """,(date.fromisoformat(today)-timedelta(days=1)).isoformat())
     driver.refresh()
-    driver.execute_script("const s=[...document.querySelectorAll('summary')].find(x=>x.textContent.startsWith('前一天未完成任务'));s.parentElement.open=true")
-    click('移至今天')
+    driver.execute_script("const s=[...document.querySelectorAll('summary')].find(x=>x.textContent.startsWith('历史未完成任务'));s.parentElement.open=true")
+    driver.execute_script("[...document.querySelectorAll('label')].find(x=>x.textContent==='昨日迁移验收').querySelector('input').click()")
+    click('迁移所选（1）')
+    driver.switch_to.alert.accept()
     driver.refresh()
     assert driver.execute_script("return PlanModel.entries(PlanModel.read()).filter(x=>x.task.id==='carry-sample').map(x=>x.date)") == [today]
     driver.execute_script("document.querySelectorAll('#date-list button').forEach(b=>{if(b.textContent===arguments[0])b.click()})",(date.fromisoformat(today)-timedelta(days=1)).isoformat())
@@ -132,7 +134,7 @@ try:
     assert '暂时缺少足够信息' in driver.find_element(By.ID,'panel').text
     for width,height,device in [(1440,960,'desktop'),(390,844,'mobile')]:
         driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=height,deviceScaleFactor=1,mobile=False))
-        for page in ['home','support','thinking','action','lab']:
+        for page in ['home','workbench','support','thinking','action','lab']:
             driver.get(root+'/garden.html#'+page)
             WebDriverWait(driver,6).until(lambda d:d.find_element(By.ID,'letter').text.strip())
             assert driver.execute_script('return document.documentElement.scrollWidth<=innerWidth'),(page,width)
