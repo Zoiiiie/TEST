@@ -387,6 +387,7 @@ function deleteDate(date){
 }
 function selectDate(date,focus=false){selectedDate=date;localStorage.setItem(selectedDateKey,date);render();if(focus)requestAnimationFrame(()=>byId('date-list').querySelector('[aria-current=true]')?.focus({preventScroll:true}));}
 function render(){
+  if(DailyCarry.auto(records,today()))save(false);
   byId('status').textContent=storageAvailable?'本机已保存 · 可用“同步”连接其他设备':'存储不可用，当前修改仅保存在本次打开期间';
   const dates=[...new Set([today(),...Object.keys(records),...Object.keys(reflections)])].filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)).sort().reverse();
   const extra=new Set(dates);

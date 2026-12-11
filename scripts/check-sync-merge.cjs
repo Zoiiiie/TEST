@@ -15,3 +15,17 @@ merge(bundle('手机修改同一字段','B'),web,base);
 assert.equal(conflicts.length,1);
 assert.deepEqual(merge(mobile,web,mobile),web);
 console.log('通过：首次登录、不同字段合并、同字段冲突');
+const date='2026-01-02',first='2026-01-03',second='2026-01-04';
+function locationBundle(to){
+  const value=bundle('A','B'),task={id:'carry',title:'迁移验收',children:[]};
+  if(to!==date)task.dateChanges=[{id:date+'|'+to,from:date,to}];
+  value.tasks[date]={work:[],life:[]};
+  value.tasks[to]={work:[task],life:[]};return value;
+}
+const original=locationBundle(date);
+const together=merge(locationBundle(first),locationBundle(first),original);
+assert.equal(Object.values(together.tasks).flatMap(d=>d.work).length,1);
+const separate=merge(locationBundle(first),locationBundle(second),original);
+assert.equal(Object.values(separate.tasks).flatMap(d=>d.work).length,1);
+assert.equal(separate.tasks[second].work[0].id,'carry');
+console.log('通过：离线两端移动至相同或不同日期，只保留一个有效任务');

@@ -32,6 +32,8 @@
  function draw(){host.replaceChildren(node('h2','认识自己'));
  if(screen==='legacy'){legacy(host,state,save);host.prepend(btn('返回新版探索',()=>{screen='start';draw();}));return;}
  if(screen==='start'){host.append(node('p','V2.3 中文试读版 · 44 道原创题。行为频率、相对偏好和当下需要分别记录，可按模块作答。'),btn('进入试读／继续探索',()=>{book.draft??={version:'2.3',id:crypto.randomUUID(),answers:{}};screen='modules';keep();}),btn('旧版测评与原报告',()=>{screen='legacy';draw();}));
+ const refs=node('details');refs.append(node('summary','设计依据与试读说明'),node('p','优势命名参考 CliftonStrengths 和 VIA 的探索方式；情境题用于比较偏好；大五与 IPIP 提供行为描述的设计参考；动力和价值问题分别参考自我决定理论与 ACT。这里使用原创题目，结果只描述本次回答。中文理解试读与独立内容审核尚待完成。'));
+ for(const [label,url] of [['CliftonStrengths','https://www.gallup.com/cliftonstrengths/en/252137/home.aspx'],['VIA','https://www.viacharacter.org/character-strengths'],['MBTI 偏好','https://www.myersbriggs.org/my-mbti-personality-type/mbti-basics/'],['大五与 IPIP','https://ipip.ori.org/'],['自我决定理论','https://selfdeterminationtheory.org/theory/'],['ACT','https://contextualscience.org/act']]){const a=node('a',label+'　');a.href=url;refs.append(a);}host.append(refs);
  for(const r of book.history)host.append(btn('查看报告 · '+r.date,()=>{report=r;screen='result';draw();}));
  const d=node('details');d.append(node('summary','录入已有测评结果'));const source=node('input'),value=node('textarea');source.placeholder='测评来源，例如 CliftonStrengths';value.placeholder='填写你已有的结果';d.append(source,value,btn('保存自述结果',()=>{if(!source.value.trim()||!value.value.trim())return;book.external.push({id:crypto.randomUUID(),source:source.value,text:value.value});keep();}));for(const x of book.external)d.append(node('p','用户自行提供 · '+x.source+'　'+x.text));host.append(d);return;}
  if(screen==='modules'){const a=book.draft.answers;modules.forEach((m,i)=>{const list=qs.filter(q=>q.m===i);host.append(btn(m+'　'+list.filter(q=>a[q.id]!=null).length+'/'+list.length,()=>{module=i;index=Math.max(0,list.findIndex(q=>a[q.id]==null));screen='question';draw();}));});host.append(btn('结束本次并查看报告',()=>{report={...book.draft,date:new Date().toLocaleDateString('sv-SE')};book.history.unshift(report);delete book.draft;screen='result';keep();}));return;}
@@ -44,6 +46,12 @@
  host.append(node('h3','自然优势线索 · Top 5'),node('p',ranked.length>=5?ranked.slice(0,5).map(v=>v.trait).join(' · '):'暂时缺少足够信息'));const grid=node('div');grid.className='garden-gallery';for(const v of values){const c=node('article');c.append(node('strong',v.trait),node('p',v.value===null?'暂时缺少足够信息':v.value+' / 4 · 自述频率'));grid.append(c);}host.append(grid);
  for(const [prefix,label] of [['p','行为偏好分布'],['v','内在动力与价值']]){host.append(node('h3',label));const valid=qs.filter(q=>q.id.startsWith(prefix)&&a[q.id]!=null&&a[q.id]<5);if(!valid.length)host.append(node('p','暂时缺少足够信息'));for(const q of valid){const line=node('p',q.a+'　'),bar=node('meter');bar.min=0;bar.max=4;bar.value=a[q.id];line.append(bar,document.createTextNode('　'+q.b));host.append(line);
  if(prefix==='p'&&[0,3,6,9].includes(Number(q.id.slice(1)))&&a[q.id]!==2)advice(host,'在'+q.text.split('时')[0]+'时，你可能倾向于「'+(a[q.id]<2?q.a:q.b)+'」。可以选一次真实情境试用并回看效果。');}}
+ const practiceIdeas=[
+ ['p0','学习方式','先用三句话写出框架，再选一例验证','先完成一个案例，再从过程里归纳规律'],
+ ['p4','行动启动','先写下唯一需要澄清的问题，再约一次核对','先做一个可撤回的小样，再决定下一步'],
+ ['p6','沟通表达','先约十分钟交流，再整理成文字','先发一份简短提纲，给彼此留出准备时间'],
+ ['v3','工作环境','可以优先体验分工清楚、可定期核对交付的团队','可以优先体验允许自行确定办法的小项目']
+ ];for(const [id,label,left,right] of practiceIdeas){if(a[id]==null||a[id]===5||a[id]===2)continue;host.append(node('h3',label));advice(host,a[id]<2?left:right);}
  if(ranked.length){
  const options=['选一条关键证据就暂时作决定','试着把一条新知识讲给同伴听','把一个想法画成可试做的小样','计划中留一个可调整的空档','开始试做前约定时间上限','重新协商一次已不合适的约定','听完对方后也说出自己的需要','说完最重要的一句后留出回应时间','说明限制时提供一个自己接受的选项','换方法前记下上次的结果','为尝试安排可以退出的节点','给休息留出一段完整的时间'];
  const top=ranked[0],idx=freq.findIndex(x=>x[0]===top.trait);host.append(node('h3','过度使用与发展方向'));advice(host,'当「'+top.trait+'」占用过多精力，可以尝试：'+options[idx]+'。');

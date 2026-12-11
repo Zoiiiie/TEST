@@ -18,6 +18,15 @@
     const day=data[h.from]??={work:[],life:[]},list=target?.children||(day[h.group||e.group]??=[]);
     list.splice(Math.min(h.index??list.length,list.length),0,t);if(h.oldEnd!==undefined)t.endDate=h.oldEnd;t.dateChanges.pop();
   }
+  function auto(data,current){
+    const meta=data['@plans-v2'];if(!meta?.autoCarry||meta.lastCarry===current)return false;
+    const previous=shift(current,-1),candidates=PlanModel.entries(data).filter(e=>e.date===previous&&eligible(e.task));
+    for(const e of candidates){
+      const live=PlanModel.entries(data).find(x=>x.task===e.task);
+      if(live?.date===previous)move(data,live,current,true);
+    }
+    meta.lastCarry=current;return true;
+  }
   function section(data,date,current,save){
     const previous=shift(current,-1),meta=PlanModel.store(data),root=document.createElement('div'),entries=PlanModel.entries(data);
     const el=(tag,s)=>{const x=document.createElement(tag);x.textContent=s||'';return x;};
@@ -30,8 +39,7 @@
     for(const e of list){const label=el('label',e.task.title),cb=el('input');cb.type='checkbox';cb.onchange=()=>cb.checked?chosen.add(e):chosen.delete(e);label.prepend(cb);d.append(label,btn('移至今天',()=>batch([e],current)));}
     d.append(dest,btn('迁移所选',()=>batch([...chosen],dest.value)),btn('所选顺延至明天',()=>batch([...chosen],shift(current,1))),btn('全部移至今天',()=>batch(list,current)));
     const auto=el('label','自动顺延昨日未完成任务'),check=el('input');check.type='checkbox';check.checked=!!meta.autoCarry;check.onchange=()=>{meta.autoCarry=check.checked;save();};auto.prepend(check);d.append(auto);root.prepend(d);
-    if(meta.autoCarry&&meta.lastCarry!==current){meta.lastCarry=current;queueMicrotask(()=>batch(list.filter(e=>eligible(e.task)),current));}
     return root;
   }
-  window.DailyCarry={move,undo,section};
+  window.DailyCarry={move,undo,section,auto};
 })();

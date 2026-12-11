@@ -106,6 +106,9 @@ try:
     click('移至今天')
     driver.refresh()
     assert driver.execute_script("return PlanModel.entries(PlanModel.read()).filter(x=>x.task.id==='carry-sample').map(x=>x.date)") == [today]
+    driver.execute_script("document.querySelectorAll('#date-list button').forEach(b=>{if(b.textContent===arguments[0])b.click()})",(date.fromisoformat(today)-timedelta(days=1)).isoformat())
+    click('撤销迁移')
+    assert driver.execute_script("return PlanModel.entries(PlanModel.read()).filter(x=>x.task.id==='carry-sample').map(x=>x.task.notes)")==['保留备注']
     driver.get(root+'/garden.html#lab')
     click('查看实验')
     selector=driver.find_element(By.CSS_SELECTOR,'.experiment-detail select')

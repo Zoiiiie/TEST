@@ -3,7 +3,7 @@
  const localKey=()=> 'inner-garden-v1:'+identity(), reflection='daily-task-map-reflections-v1';
  function shared(){return JSON.parse(localStorage.getItem(reflection)||'{}')['@garden:'+identity()];}
  const enabled=()=>!!localStorage.getItem('daily-map-account-user-v1')&&localStorage.getItem('garden-sync:'+identity())==='on';
- function state(){return JSON.parse(localStorage.getItem(localKey())||'null')||(enabled()?shared():null)||{};}
+ function state(){return (enabled()?shared():null)||JSON.parse(localStorage.getItem(localKey())||'null')||{};}
  function save(value){localStorage.setItem(localKey(),JSON.stringify(value));if(enabled()){const r=JSON.parse(localStorage.getItem(reflection)||'{}');r['@garden:'+identity()]=value;localStorage.setItem(reflection,JSON.stringify(r));}}
  function toggle(value,local){if(value&&!localStorage.getItem('daily-map-account-user-v1'))throw Error('请先在每日待办登录账号');const cloud=value&&shared();
  if(cloud&&JSON.stringify(cloud)!==JSON.stringify(local)&&!confirm('此设备将载入账号已有的花园记录。本机内容可先在隐私设置中导出。继续？'))return;

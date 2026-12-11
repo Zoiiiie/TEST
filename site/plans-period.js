@@ -130,7 +130,7 @@
       const vision=el('div');
       for(const [key,label,single] of [['theme','年度主题',true],['life','想过怎样的生活',false]])vision.append(editor(label,y[key],v=>{persistYear()[key]=v;},single));
       const rating=el('label','年度满意度（可选）'),sel=el('select');sel.add(new Option('留空',''));for(let i=1;i<=5;i++)sel.add(new Option('★'.repeat(i)+' · '+i+' 星',String(i)));sel.value=y.rating||'';sel.onchange=()=>{persistYear().rating=sel.value?Number(sel.value):null;write();};rating.append(sel);const reflection=el('div');reflection.append(editor('上一年度的回顾',y.review,v=>{persistYear().review=v;}),editor('本年度复盘',y.yearReview,v=>{persistYear().yearReview=v;}),rating);
-      app.append(section('年度愿景','vision',true,vision));
+      for(const v of GardenLinks.state().lab?.values||[])if(String(v.visionYear)===year)vision.append(el('p','关联价值 · '+v.name+'　'+(v.meaning||'')));app.append(section('年度愿景','vision',true,vision));
       const areaWrap=PlanAreas.view(ctx,y.areas,lifeDomains,annualGoals,complete);
       const ag=el('div'),annualBoard=el('div');ag.append(button('添加年度目标',()=>yearlyForm()));
       ag.append(annualBoard);const appendGoal=grouped(annualBoard,annualGoals,true);let achieved=0,sum=0;for(const g of annualGoals){
