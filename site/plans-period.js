@@ -128,20 +128,7 @@
       for(const [key,label,single] of [['theme','年度主题',true],['life','想过怎样的生活',false]])vision.append(editor(label,y[key],v=>{persistYear()[key]=v;},single));
       const rating=el('label','年度满意度（可选）'),sel=el('select');sel.add(new Option('留空',''));for(let i=1;i<=5;i++)sel.add(new Option('★'.repeat(i)+' · '+i+' 星',String(i)));sel.value=y.rating||'';sel.onchange=()=>{persistYear().rating=sel.value?Number(sel.value):null;write();};rating.append(sel);const reflection=el('div');reflection.append(editor('上一年度的回顾',y.review,v=>{persistYear().review=v;}),editor('本年度复盘',y.yearReview,v=>{persistYear().yearReview=v;}),rating);
       app.append(section('年度愿景','vision',true,vision));
-      const areas=y.areas ?? lifeDomains.flatMap(([domain,...subs])=>subs.map(sub=>({id:uid(),domain,sub,review:'',direction:''})));
-      function saveAreas(){persistYear().areas=areas;}
-      const areaWrap=el('div');const table=el('table'),head=el('tr'),body=el('tbody');table.className='period-areas';for(const text of ['一级板块','二级板块','上年度回顾 / 现状','本年度方向与调整','顺序'])head.append(el('th',text));const thead=el('thead');thead.append(head);table.append(thead,body);
-      areas.forEach((item,i)=>{
-        const tr=el('tr');
-        for(const [key,label] of [['domain','一级板块'],['sub','二级板块'],['review','上年度回顾'],['direction','本年度调整']]){
-          const td=el('td'),input=el(key==='domain'||key==='sub'?'input':'textarea');input.value=item[key]||'';input.setAttribute('aria-label',(item.sub||'新板块')+'・'+label);
-          input.onchange=()=>{item[key]=input.value;saveAreas();write();};td.append(input);tr.append(td);
-        }
-        function move(delta){const j=i+delta;if(j<0||j>=areas.length)return;[areas[j],areas[i]]=[areas[i],areas[j]];saveAreas();write();}
-        const td=el('td');td.append(row(button('上移',()=>move(-1)),button('下移',()=>move(1)),button('删除',()=>removeQuestion('删除此板块及其文字记录？',()=>{areas.splice(i,1);saveAreas();}))));tr.append(td);body.append(tr);
-      });
-      const scroll=el('div',undefined,'table-scroll');scroll.style.overflowX='auto';scroll.append(table);areaWrap.append(scroll,button('添加人生板块',()=>{areas.push({id:uid(),domain:'',sub:'',review:'',direction:''});saveAreas();write();}));
-
+      const areaWrap=PlanAreas.view(ctx,y.areas,lifeDomains,annualGoals,complete);
       const ag=el('div'),annualBoard=el('div');ag.append(button('添加年度目标',()=>yearlyForm()));
       ag.append(annualBoard);const appendGoal=grouped(annualBoard,annualGoals,true);let achieved=0,sum=0;for(const g of annualGoals){
         const linked=Object.values(db.monthGoals).filter(v=>v.annualId===g.id&&!v.archived),done=linked.filter(complete).length;

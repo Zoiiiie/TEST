@@ -17,6 +17,15 @@ function form(title,draw,submit='保存'){guard();fields.replaceChildren();$('fo
 $('close').onclick=()=>dlg.close();
 let month=M.today().slice(0,7), base, lastDay=M.today();
 function guard(){if(localStorage.getItem('daily-task-map-v1')!==base)throw Error('另一视图已更新数据，请刷新后再保存。');}
+function saveAreas(year,areas,expected){
+ const raw=localStorage.getItem('daily-task-map-v1'),latest=M.read(),store=M.store(latest);
+ const doc=((store.years??={})[year]??={});
+ if(JSON.stringify(doc.areas)!==expected){
+   const conflict=new Error('该年度板块已在其他设备更改');conflict.areaConflict=true;conflict.current=JSON.stringify(doc.areas);throw conflict;
+ }
+ doc.areas=areas;M.write(latest);
+ if(raw===base){(db.years[year]??={}).areas=areas;base=localStorage.getItem('daily-task-map-v1');}
+}
 function setMonth(value){if(/^\d{4}-(0[1-9]|1[0-2])$/.test(value)){month=value;render();}}
 function shift(delta){const [y,m]=month.split('-').map(Number);const d=new Date(y,m-1+delta,15);setMonth(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'));}
 function go(view){if(location.hash==='#'+view)render();else location.hash=view;}
@@ -31,12 +40,12 @@ function render(){safe(()=>{
  $('period-nav').replaceChildren(button('‹ 上月',()=>shift(-1)),picker,button('下月 ›',()=>shift(1)),button('本月',()=>setMonth(M.today().slice(0,7))));
  $('legacy').replaceChildren();
  if(history&&['plans','sops','templates'].includes(view)){app.append(button('返回当前计划中心',()=>go(view)));window.PlanHistory(view,data);return;}
- (views[view]||views.plans).render({app,data,db,month,year:month.slice(0,4),today:M.today(),M,el,button,row,field,form,write,render,setMonth,go});
+ (views[view]||views.plans).render({app,data,db,month,year:month.slice(0,4),today:M.today(),M,el,button,row,field,form,write,saveAreas,render,setMonth,go});
  const legacyKey={plans:'plans',sops:'sops',templates:'templates'}[view];
  if(legacyKey&&Object.keys(db[legacyKey]||{}).length)$('legacy').append(button('查看旧版'+{plans:'长期项目',sops:'流程',templates:'自定义模板'}[view],()=>go('history-'+view)));
 });}
 window.addEventListener('hashchange',render);
-for(const event of ['storage','sync:updated','pageshow'])window.addEventListener(event,()=>{if(!dlg.open)render();});
+for(const event of ['storage','sync:updated','pageshow'])window.addEventListener(event,()=>{if(!dlg.open && !(document.activeElement?.closest('.area-editor') && localStorage.getItem('daily-task-map-v1')===base))render();});
 dlg.addEventListener('close',render);
 setInterval(()=>{const now=M.today();if(now!==lastDay&&!dlg.open){if(month===lastDay.slice(0,7))month=now.slice(0,7);lastDay=now;render();}},60000);
 render();

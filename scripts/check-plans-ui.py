@@ -53,6 +53,31 @@ try:
     assert '2/3' in driver.find_element(By.CSS_SELECTOR,'.goal-table').text
     click('年度计划')
     assert '年度目标看板' in driver.find_element(By.ID,'app').text
+    def areas_open():
+        driver.execute_script("const s=[...document.querySelectorAll('summary')].find(x=>x.textContent==='人生板块规划');s.parentElement.open=true")
+    areas_open()
+    click('新增板块')
+    direction=driver.find_element(By.CSS_SELECTOR,'[data-edit=direction]')
+    direction.send_keys('年度方向验收'*15)
+    driver.execute_script("window.originalWrite=PlanModel.write;PlanModel.write=()=>{throw Error('模拟写入失败')}")
+    direction.send_keys('重试')
+    assert '保存失败' in driver.find_element(By.CSS_SELECTOR,'.areas-bar').text
+    driver.execute_script("PlanModel.write=window.originalWrite")
+    click('保存板块')
+    assert '已保存到本机' in driver.find_element(By.CSS_SELECTOR,'.areas-bar').text
+    click('完成编辑')
+    click('规划表格')
+    assert '年度方向验收'*15+'重试' in driver.find_element(By.CSS_SELECTOR,'.area-tables').text
+    driver.refresh()
+    click('年度计划')
+    areas_open()
+    assert '年度方向验收' in driver.find_element(By.CSS_SELECTOR,'.area-groups').text
+    click('‹ 上一年')
+    areas_open()
+    assert '年度方向验收' not in driver.find_element(By.CSS_SELECTOR,'.area-groups').text
+    click('今年')
+    areas_open()
+    assert '年度方向验收' in driver.find_element(By.CSS_SELECTOR,'.area-groups').text
     cards=driver.find_elements(By.CSS_SELECTOR,'.month-progress-grid button')
     assert len(cards)==12 and '0 / 1' in cards[int(today[5:7])-1].text
     click('‹ 上一年')
