@@ -34,10 +34,10 @@
     if(!extra&&state.canceled[id]||entries(data).some(({task})=>task.id===id))return false;
     const item=task(s.title,s.planId);Object.assign(item,{id,time:s.time||'',notes:s.description||'',sopInstance:{id,templateId:s.id,version:s.version,date,automatic:!extra,steps:s.steps.map(x=>({...x,status:x.skip?'skip':'todo'}))}});
     put(data,item,date,s.group||'life');return true;}
-  function ensureDate(date,data=read()){
+  function ensureDate(date,data=read(),persist=write){
     const s=data[meta];if(!s)return data;let changed=false;
     for(const t of Object.values(s.sops)){const d=date||today(t.zone);if(applies(t,d)&&makeInstance(data,t,d))changed=true;}
-    if(changed)write(data);return data;}
+    if(changed)persist(data);return data;}
   function cancelInstance(t,data){if(t.sopInstance?.automatic)store(data).canceled[t.id]=true;for(const ch of t.children||[])cancelInstance(ch,data);}
   function byPlan(d,id){return entries(d).filter(x=>x.task.planId===id);}
   function labelFor(t,d){return d[meta]?.plans?.[t.planId]?.title||'';}

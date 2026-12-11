@@ -25,9 +25,9 @@ const key = 'daily-task-map-v1';
 const labels = {task:'大任务',category:'分类',subtask:'子任务'};
 const groups = {work:'工作任务',life:'生活任务'};
 const seed = {};
-let records;
+let records,storedTasks,unsavedTasks=false;
 let storageAvailable = true;
-try { const saved = localStorage.getItem(key); records = saved ? JSON.parse(saved) : seed; }
+try { const saved = localStorage.getItem(key); storedTasks=saved;records = saved ? JSON.parse(saved) : seed; }
 catch { records = seed; storageAvailable = false; }
 function today() {
   const fields = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts();
@@ -110,10 +110,12 @@ deleteDateDialog.addEventListener('close',()=>requestAnimationFrame(()=>byId('da
 let draft;
 function save(refresh = true) {
   byId('status').textContent='保存中…';
-  try { localStorage.setItem(key,JSON.stringify(records)); storageAvailable = true; }
-  catch { storageAvailable = false; }
+  const current=localStorage.getItem(key);
+  if(current!==storedTasks){unsavedTasks=true;byId('status').textContent='任务已有其他修改。当前编辑仍在本页，请核对后重新载入。';byId('status').append(button('重新载入','btn',()=>{if(confirm('舍弃本页未保存的修改，载入最新任务？'))location.reload();}));return false;}
+  try {const next=JSON.stringify(records);localStorage.setItem(key,next);storedTasks=next;unsavedTasks=false;storageAvailable=true;}
+  catch { unsavedTasks=true;storageAvailable=false; }
   if (refresh) render();
-  if(!storageAvailable){byId('status').textContent='保存失败，当前修改仍在本页。';byId('status').append(button('重试保存','btn',()=>save()));}else if(!refresh)byId('status').textContent='本机已保存';
+  if(!storageAvailable){byId('status').textContent='保存失败，当前修改仍在本页。';byId('status').append(button('重试保存','btn',()=>save()));}else if(!refresh)byId('status').textContent='本机已保存';return storageAvailable;
 }
 function element(tag, cls, value) {
   const node = document.createElement(tag);
@@ -128,7 +130,7 @@ function button(value, cls, action, label) {
   return node;
 }
 function openEditor(type, items, item, attach, chooseBranch = false) {
-  draft = {type,items,item,attach};
+  draft = {type,items,item,attach,base:storedTasks};
   byId('branchField').hidden = !chooseBranch;
   byId('branchType').value = type;
   byId('editorTitle').textContent = (item ? '编辑' : '添加') + labels[type];
@@ -207,7 +209,7 @@ function itemTree(item, siblings, counts, path='') {
   tree.dataset.starred=String(!!item.dailyFocus);
   if(item.type!=='category'){
     const star=button(item.dailyFocus?'★':'☆','btn star',()=>{item.dailyFocus=!item.dailyFocus;save();},'星标 '+item.title);star.setAttribute('aria-pressed',String(!!item.dailyFocus));node.append(star);
-    const ops=element('details','task-menu');ops.append(element('summary','','⋯'),button('查看与编辑','btn',()=>openEditor(item.type,siblings,item)),button('开始专注','btn',()=>beginGardenTask(item)),button('需要一点帮助','btn',()=>{if(!item.id){item.id=crypto.randomUUID();save(false);}location.href='garden.html?task='+encodeURIComponent(item.id)+'#workbench';}),button('删除','btn',()=>deleteItem(item,siblings)));
+    const ops=element('details','task-menu');ops.append(element('summary','','⋯'),button('查看与编辑','btn',()=>openEditor(item.type,siblings,item)),button('开始专注','btn',()=>beginGardenTask(item)),button('需要一点帮助','btn',()=>{if(!item.id){item.id=crypto.randomUUID();if(!save(false))return;}location.href='garden.html?task='+encodeURIComponent(item.id)+'#workbench';}),button('删除','btn',()=>deleteItem(item,siblings)));
     if(!item.done&&!item.sopInstance){const adjust=button('调整日期','btn',()=>{openEditor(item.type,siblings,item);byId('move-task-date').focus();});ops.append(adjust);
     const l=element('label','','允许自动顺延'),cb=element('input');cb.type='checkbox';cb.checked=!!item.allowCarry;cb.onchange=()=>{item.allowCarry=cb.checked;save();};l.prepend(cb);ops.append(l);}
     content.append(ops);
@@ -273,7 +275,7 @@ function notionForDate(date){
 }
 function beginGardenTask(item){
   const owner=localStorage.getItem('daily-map-account-user-v1')||localStorage.getItem('daily-map-sync-key-v1')||'local';
-  if(!item.id){item.id=crypto.randomUUID();save(false);}
+  if(!item.id){item.id=crypto.randomUUID();if(!save(false))return;}
   try { sessionStorage.setItem('garden-task:'+owner,JSON.stringify({taskId:item.id,date:selectedDate,title:item.title||'未命名任务'})); }
   catch { byId('status').textContent='浏览器无法传递任务，请在内在花园手动输入名称。'; }
   location.href='garden.html#action';
@@ -344,7 +346,7 @@ function archiveAction(date){
 }
 const foldedDays=new Set();
 function renderDay(date){
-  if(window.PlanModel)records=PlanModel.ensureDate(date,records);
+  if(window.PlanModel)records=PlanModel.ensureDate(date,records,()=>save(false));
   records[date]??={work:[],life:[]};
   const entry=element('section','daily-day');entry.dataset.date=date;
   const summary=element('div','daily-day-heading');const dateLabel=element('strong','',date);const count=element('span','muted','');summary.append(dateLabel,count);
@@ -422,6 +424,7 @@ byId('form').onsubmit = event => {
   event.preventDefault();
   const title = byId('name').value.trim();
   if (!title) { byId('name').focus(); return; }
+  if(draft.base!==localStorage.getItem(key)){alert('编辑期间任务已有更新。请复制需要保留的文字，再重新打开最新任务。');return;}
   const {type,item,items,attach} = draft;
   if(item && byId('move-task-date').value && byId('move-task-date').value!==(PlanModel.entries(records).find(e=>e.task===item)?.date||selectedDate) && !confirm('确认调整此任务的计划日期？'))return;
   const target = item ?? {id:crypto.randomUUID(),type,done:false,children:[]};
@@ -451,11 +454,11 @@ byId('remove').onclick = () => deleteItem(draft.item,draft.items);
 render();
 window.addEventListener('storage',event=>{
   if(event.key===reflectionKey){reflections=JSON.parse(event.newValue)||{};render();}
-  if(event.key===key){records=JSON.parse(event.newValue)||{};render();}
+  if(event.key===key){if(unsavedTasks){save(false);return;}storedTasks=event.newValue;records=JSON.parse(event.newValue)||{};render();}
 });
 window.addEventListener('sync:identity-changed',render);
 window.addEventListener('sync:updated',()=>{
-  try{records=JSON.parse(localStorage.getItem(key))||{};reflections=JSON.parse(localStorage.getItem(reflectionKey))||{};}catch{}
+  if(unsavedTasks){save(false);return;}try{storedTasks=localStorage.getItem(key);records=JSON.parse(storedTasks)||{};reflections=JSON.parse(localStorage.getItem(reflectionKey))||{};}catch{}
   render();
 });
 let renderedDate=today();
