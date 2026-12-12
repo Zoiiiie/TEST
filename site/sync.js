@@ -10,7 +10,7 @@
   const originalSet=Storage.prototype.setItem;
   let active=false,busy=false,queued=false,timer;
   const decisions=new Map();
-  const status=text=>{const node=document.getElementById('status');if(node)node.textContent=text;};
+  const status=text=>{syncReport.dataset.state=text;const node=document.getElementById('status');if(node)node.textContent=text;};
   const stable=value=>JSON.stringify(value,(key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
   const safeJson=value=>{try{return JSON.parse(value)||{};}catch{return {};}}
   function binaryText(bytes){
@@ -233,6 +233,7 @@
   async function requestRemote(id,options={}){
     const method=options.method||'GET',session=await activeSession();
     if(session){
+      if(session.user.id!==localStorage.getItem(ACCOUNT_USER))throw Error('登录身份已变化');
       const row=await accountState(session);
       if(!row||row.sync_id!==id)throw Error('同步账号与密钥不一致，请重新登录。');
       if(method==='GET')return {status:200,body:{bundle:row?.encrypted_bundle||null,revision:Number(row?.revision||0)}};
@@ -254,6 +255,25 @@
     return {status:409,body:{revision:Number(rows?.[0]?.revision||0)}};
   }
 
+  // Keep deletion decisions inside the encrypted packet, outside application records.
+  function removedPaths(previous,next,path=[],out=[]){
+    if(!previous||typeof previous!=='object'||stable(previous)===stable(next))return out;
+    const indexed=value=>Array.isArray(value)&&value.every(v=>v?.id!=null);
+    if(Array.isArray(previous)){
+      if(!indexed(previous)||!indexed(next))return out;
+      previous=Object.fromEntries(previous.map(v=>[v.id,v]));
+      next=Object.fromEntries(next.map(v=>[v.id,v]));
+    }
+    for(const k of Object.keys(previous)){
+      const location=[...path,k];
+      if(!Object.hasOwn(next||{},k))out.push(location);
+      else removedPaths(previous[k],next[k],location,out);
+    }
+    return out;
+  }
+  function valueAt(record,path){
+    return path.reduce((v,k)=>Array.isArray(v)?v.find(x=>String(x?.id)===k):v?.[k],record);
+  }
   async function syncNow(retries=2){
     if(navigator.locks)return navigator.locks.request('flowlist-sync-v2',()=>runSync(retries));
     return runSync(retries);
@@ -270,7 +290,10 @@
         const base=revision>0&&localStorage.getItem('flow-base-id')===id?JSON.parse(localStorage.getItem(BASE)||'{}'):{};
         const remoteData=(await requestRemote(id)).body;
         const remote=remoteData.bundle?await decode(remoteData.bundle,hex):null;
+        const removed=remote?.removed||[];
+        if(remote)delete remote.removed;
         const local=await collect();
+        validate(local);
         if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
         if(remoteData.revision<revision||(!remote&&revision>0))throw Error('云端版本异常，保留本机数据');
         if(remote)validate(remote);
@@ -293,11 +316,19 @@
         }
         resolve.review=true;
         const merged=remote?mergeBundle(local,remote,base,resolve):local;
+        const retained=[];
+        for(const path of removed){
+          const item=valueAt(merged,path);
+          if(item===undefined){retained.push(path);continue;}
+          const key=JSON.stringify([id,'restore',path,item]);
+          if(!decisions.has(key))issues.push({key,path:['已删除记录再次出现，确认恢复或取消同步',...path],local:item,review:true});
+        }
         if(issues.length){showConflicts(issues);throw Error('同步已暂停：请打开「同步」核对 '+issues.length+' 处差异。');}
         let savedRevision=remoteData.revision||0;
         if(!remote||stable(merged)!==stable(remote)){
           if(stable(await collect())!==stable(local)){queued=true;throw Error('重新比较本机修改');}
-          const bundle=await encode(merged,hex);
+          const removals=removedPaths(remote,merged);
+          const bundle=await encode({...merged,removed:[...retained,...removals]},hex);
           if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
           const saved=await requestRemote(id,{method:'PUT',body:JSON.stringify({bundle,revision:savedRevision})});
           if(saved.status===409){
@@ -312,8 +343,8 @@
         const next=merged;
         for(const name of ['topics','entries'])next.knowledge[name].sort((a,b)=>indexedDB.cmp(a.id,b.id));
         if(stable(next)!==stable(current))await apply(next,current);
-        if(stable(next)!==stable(merged))queued=true;
-        if(queued||stable(await collect())!==stable(merged)){queued=true;throw Error('本机仍有待同步内容');}
+        if(localStorage.getItem(KEY)!==hex)throw Error('会话已变更');
+        if(queued||stable(await collect())!==stable(merged)){queue();throw Error('本机仍有待同步内容');}
         localStorage.setItem(BASE,JSON.stringify(merged));localStorage.setItem('flow-base-id',id);
         localStorage.setItem(REV,String(savedRevision));localStorage.setItem('flow-last',new Date().toISOString());
         const parts=[
@@ -327,7 +358,7 @@
       decisions.clear();showConflicts([]);const done='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
       status(done);return {ok:true,message:done};
     }catch(error){const reason=error.message||'同步失败，请检查网络。';status(reason);return {ok:false,message:reason};}
-    finally{busy=false;if(queued){queued=false;syncNow();}}
+    finally{busy=false;if(queued){queued=false;queue();}report();}
   }
   function queue(){if(!localStorage.getItem(KEY))return;clearTimeout(timer);timer=setTimeout(()=>syncNow(),900);}
   const dialog=document.createElement('dialog');dialog.className='sync-dialog';
@@ -394,8 +425,8 @@
   }
   async function report(){
     try{
-      const count=differences(safeJson(localStorage.getItem(BASE)),await collect()).length;
-      info.textContent='本机已读取 · 与基准不同 '+count+' 项 · 上次同步 '+(localStorage.getItem('flow-last')||'暂无记录');
+      const count=differences({tasks:{},reflections:{},knowledge:{topics:[],entries:[]},...safeJson(localStorage.getItem(BASE))},await collect()).length;
+      info.textContent=(syncReport.dataset.state||'等待同步')+' · 本机已读取 · 与基准不同 '+count+' 项 · 上次同步 '+(localStorage.getItem('flow-last')||'暂无记录');
     }catch{info.textContent='本机读取失败，暂缓同步';}
   }
   management.ontoggle=()=>{if(management.open)report();};
@@ -488,8 +519,11 @@
     return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
   }
   function setAccountView(user){
-    accountAuth.hidden=!!user;accountCurrent.hidden=!user;legacyPane.hidden=!!user;
-    if(user){localStorage.setItem(ACCOUNT_USER,user.id);accountStatus.textContent='已登录：'+user.username+(localStorage.getItem(KEY)?' · 同步已连接':' · 请重新登录以解锁同步');}
+    const expired=!user&&!!localStorage.getItem(ACCOUNT_USER);
+    accountAuth.hidden=!!user;accountCurrent.hidden=!user&&!expired;legacyPane.hidden=!!user||expired;
+    dialog.querySelector('.account-register').hidden=expired;
+    if(expired)accountStatus.textContent='会话待重新验证，请用原账号登录或退出本机';
+    if(user){if(localStorage.getItem(ACCOUNT_USER)!==user.id)return;accountStatus.textContent='已登录：'+user.username+(localStorage.getItem(KEY)?' · 同步已连接':' · 请重新登录以解锁同步');}
   }
   async function refreshAccount(){
     try{
@@ -537,7 +571,7 @@
       await createAccountState(session,{user_id:session.user.id,username:imported?.username||username,password_salt:accountSalt,sync_id:syncId,wrapped_key:wrappedKey,encrypted_bundle:imported?.encrypted_bundle||null,revision:Number(imported?.revision||0),updated_at:imported?.updated_at||new Date().toISOString()});
       saveSession(result);
       legacyMigration=null;migrationFile.value='';migrationStatus.textContent='';
-      if(!oldKey||oldKey!==syncKey){localStorage.removeItem(REV);localStorage.removeItem(BASE);}
+      if(!oldKey||oldKey!==syncKey)localStorage.removeItem('flow-base-id');
       localStorage.setItem(KEY,syncKey);localStorage.setItem(ACCOUNT_USER,session.user.id);accountPassword.value='';
       sessionStorage.setItem('flow-login','1');location.reload();
     }catch(error){message.textContent=error.message||'注册失败，请检查 Supabase 配置。';}

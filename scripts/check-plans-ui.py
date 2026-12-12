@@ -215,6 +215,53 @@ try:
         driver.refresh()
         assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')||'{}').day?.journal") == expected
 
+    # Keep the network boundary isolated. Exercise the real crypto, queue and revision flow.
+    driver.execute_script("""
+      const hex='aa'.repeat(32);
+      localStorage.setItem('daily-map-sync-key-v1',hex);
+      localStorage.setItem('daily-map-supabase-session-v1',JSON.stringify({user:{id:'one'},access_token:'fixture',expires_at:4e9}));
+      window.mockRow={revision:0,encrypted_bundle:null};
+      window.fetch=async(_,o)=>{
+        const {path,body}=JSON.parse(o.body);
+        const hash=await crypto.subtle.digest('SHA-256',new Uint8Array(32).fill(170));
+        mockRow.sync_id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+        if(window.failNetwork)throw Error('offline');
+        if(path.startsWith('/rest/v1/daily_map_sync?'))return Response.json([mockRow]);
+        if(path.endsWith('/save_daily_map_bundle')){
+          if(body.p_expected_revision!==mockRow.revision)return Response.json([]);
+          mockRow.encrypted_bundle=body.p_bundle;mockRow.revision++;
+          if(window.editInFlight){
+            window.editInFlight=false;
+            localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({day:{journal:'latest'}}));
+          }
+          return Response.json([{revision:mockRow.revision}]);
+        }
+        throw Error('unexpected path');
+      };
+      document.querySelector('.account-sync-now').click();
+    """)
+    def synced():
+        WebDriverWait(driver,8).until(lambda d:d.execute_script("return mockRow.revision>0&&Number(localStorage.getItem('daily-map-sync-revision-v1'))===mockRow.revision"))
+    synced()
+    driver.execute_script("""
+      window.failNetwork=true;
+      localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({day:{journal:'edit'},other:{journal:'C'}}));
+      document.querySelector('.account-sync-now').click();
+    """)
+    WebDriverWait(driver,5).until(lambda d:d.execute_script("return document.querySelector('.sync-message').textContent.includes('offline')"))
+    assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).day.journal")=='edit'
+    driver.execute_script("window.failNetwork=false;window.editInFlight=true;document.querySelector('.account-sync-now').click()")
+    WebDriverWait(driver,5).until(lambda d:d.execute_script("return mockRow.revision>=2"))
+    assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).day.journal")=='latest'
+    driver.execute_script("document.querySelector('.account-logout').click()")
+    WebDriverWait(driver,5).until(lambda d:d.execute_script("return !localStorage.getItem('daily-map-account-user-v1')"))
+    driver.refresh()
+    assert not driver.execute_script("return localStorage.getItem('daily-task-map-reflections-v1')")
+    driver.execute_script("localStorage.setItem('daily-map-account-user-v1','one')")
+    driver.refresh()
+    assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).day.journal")=='latest'
+    assert driver.execute_script("return !!localStorage.getItem('daily-map-sync-base-v1')")
+
 finally:
     driver.quit()
     server.shutdown()
