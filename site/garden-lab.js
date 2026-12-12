@@ -28,7 +28,9 @@ const remove=(arr,row)=>b('删除',()=>{if(confirm('删除这条记录？')){arr
 if(['实验库','进行中的实验','历史实验'].includes(active)){
 let plans=[];try{plans=GardenLinks.goals();}catch{box.append(n('p','计划加载失败'),b('重试',draw));return;}
 function picker(parent,current=''){const link=field(parent,'关联长期目标',n('select'));link.add(new Option('不关联',''));const groups=new Map();
-for(const g of plans.filter(g=>includeAll||!g.inactive||g.id===current)){const label=({year:'年度目标',month:'月度目标',legacy:'旧版计划'}[g.kind])+' · '+g.period;if(!groups.has(label)){const group=n('optgroup');group.label=label;groups.set(label,group);link.append(group);}groups.get(label).append(new Option(g.title,g.id));}if(current&&!plans.some(g=>g.id===current))link.add(new Option('原目标已移除',current));link.value=current;return link;}
+for(const g of plans.filter(g=>includeAll||!g.inactive||g.id===current)){const label=({year:'年度目标',month:'月度目标',legacy:'旧版计划'}[g.kind])+' · '+g.period;if(!groups.has(label)){const group=n('optgroup');group.label=label;groups.set(label,group);link.append(group);}groups.get(label).append(new Option(g.title,g.id));}if(current&&!plans.some(g=>g.id===current))link.add(new Option('原目标已移除',current));link.value=current;
+const search=field(parent,'筛选目标名称或年月',n('input'));search.type='search';
+search.oninput=()=>{const term=search.value.trim().toLowerCase();for(const group of link.querySelectorAll('optgroup')){for(const option of group.children)option.hidden=!(group.label+' '+option.textContent).toLowerCase().includes(term);group.hidden=[...group.children].every(o=>o.hidden);}};return link;}
 if(!plans.length){const a=n('a','前往计划中心');a.href='plans.html';box.append(n('p','尚未创建长期目标'),a);}
 box.append(b(includeAll?'只看推进中的目标':'显示其他目标',()=>{includeAll=!includeAll;draw();}));
 if(active==='实验库'){const grid=n('div');grid.className='garden-gallery';box.append(grid);for(const p of presets){const card=n('article');card.append(n('h3',p[0]),n('p',p[1]),n('small','建议观察 7 天'),b('查看实验',()=>{selected=p;draw();host.querySelector('.experiment-detail')?.scrollIntoView();}));grid.append(card);}
