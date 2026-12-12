@@ -339,7 +339,15 @@
         }
         if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
         const current=await collect();
-        if(stable(current)!==stable(local)){queued=true;throw Error('同步期间有新编辑，正在重新比较');}
+        if(stable(current)!==stable(local)){
+          // Only advance to an acknowledged local snapshot. Incoming changes still need comparison.
+          if(stable(merged)===stable(local)){
+            localStorage.setItem(BASE,JSON.stringify(local));
+            localStorage.setItem('flow-base-id',id);
+            localStorage.setItem(REV,String(savedRevision));
+          }
+          queued=true;throw Error('同步期间有新编辑，正在重新比较');
+        }
         const next=merged;
         for(const name of ['topics','entries'])next.knowledge[name].sort((a,b)=>indexedDB.cmp(a.id,b.id));
         if(stable(next)!==stable(current))await apply(next,current);

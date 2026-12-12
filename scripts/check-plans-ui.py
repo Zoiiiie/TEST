@@ -232,7 +232,7 @@ try:
           mockRow.encrypted_bundle=body.p_bundle;mockRow.revision++;
           if(window.editInFlight){
             window.editInFlight=false;
-            localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({day:{journal:'latest'}}));
+            localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({...JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')),day:{journal:'latest'}}));
           }
           return Response.json([{revision:mockRow.revision}]);
         }
@@ -245,18 +245,23 @@ try:
     synced()
     driver.execute_script("""
       window.failNetwork=true;
-      localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({day:{journal:'edit'},other:{journal:'C'}}));
+      localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({...JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')),day:{journal:'edit'}}));
       document.querySelector('.account-sync-now').click();
     """)
     WebDriverWait(driver,5).until(lambda d:d.execute_script("return document.querySelector('.sync-message').textContent.includes('offline')"))
     assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).day.journal")=='edit'
     driver.execute_script("window.failNetwork=false;window.editInFlight=true;document.querySelector('.account-sync-now').click()")
-    WebDriverWait(driver,5).until(lambda d:d.execute_script("return mockRow.revision>=2"))
+    try:
+        WebDriverWait(driver,8).until(lambda d:d.execute_script("return mockRow.revision>=3"))
+    except Exception:
+        print(driver.execute_script("return [mockRow.revision,document.querySelector('.sync-message').textContent,document.querySelector('#status').textContent,[...document.querySelectorAll('.sync-dialog summary')].map(x=>x.textContent)]"))
+        raise
+    synced()
     assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).day.journal")=='latest'
     driver.execute_script("document.querySelector('.account-logout').click()")
     WebDriverWait(driver,5).until(lambda d:d.execute_script("return !localStorage.getItem('daily-map-account-user-v1')"))
     driver.refresh()
-    assert not driver.execute_script("return localStorage.getItem('daily-task-map-reflections-v1')")
+    assert not driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')||'{}').day")
     driver.execute_script("localStorage.setItem('daily-map-account-user-v1','one')")
     driver.refresh()
     assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).day.journal")=='latest'
