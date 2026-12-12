@@ -280,7 +280,7 @@ el('add').onclick=async()=>{
   topics.set(topic.id,topic);sessionStorage.setItem('knowledge-edit-topic',topic.id);openTopic(topic);el('title').focus();el('title').select();
 };
 async function start() {
-  const req=indexedDB.open('daily-map-knowledge',2);
+  const req=indexedDB.open((window.flowSpace||'')+'daily-map-knowledge',2);
   req.onupgradeneeded=()=>{
     if(!req.result.objectStoreNames.contains('entries'))req.result.createObjectStore('entries',{keyPath:'id',autoIncrement:true});
     req.result.createObjectStore('topics',{keyPath:'id'});

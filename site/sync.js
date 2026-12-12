@@ -6,7 +6,7 @@
   const SUPABASE=window.SUPABASE_CONFIG||{};
   const SUPABASE_URL=String(SUPABASE.url||'').replace(/\/$/,'');
   const SUPABASE_GATEWAY_URL=String(SUPABASE.gatewayUrl||'');
-  const TASKS='daily-task-map-v1',REFLECTIONS='daily-task-map-reflections-v1',DB_NAME='daily-map-knowledge';
+  const TASKS='daily-task-map-v1',REFLECTIONS='daily-task-map-reflections-v1',DB_NAME=(window.flowSpace||'')+'daily-map-knowledge';
   const originalSet=Storage.prototype.setItem;
   let active=false,busy=false,queued=false,timer;
   const decisions=new Map();
@@ -124,8 +124,12 @@
     return result;
   }
   function mergePlanValue(l,r,b,path=[],resolve=(p,l)=>l){
-    if(stable(l)===stable(b))return r;
-    if(stable(r)===stable(b)||stable(l)===stable(r))return l;
+    if(b!==undefined&&(l===undefined)!==(r===undefined)&&resolve.review)return resolve([...path,'确认移除或保留'],l,r,b);
+    if(stable(l)===stable(r))return l;
+    const inspect=resolve.review&&l&&r&&typeof l==='object'&&typeof r==='object'&&
+      ((!Array.isArray(l)&&!Array.isArray(r))||[l,r,b||[]].every(a=>Array.isArray(a)&&a.every(v=>v?.id!=null)));
+    if(!inspect&&stable(l)===stable(b))return r;
+    if(!inspect&&stable(r)===stable(b))return l;
     if(Array.isArray(l)&&Array.isArray(r)){
       const lists=[l,r,b||[]];
       if(lists.every(rows=>Array.isArray(rows)&&rows.every(item=>item&&['string','number'].includes(typeof item.id)))){
@@ -211,8 +215,8 @@
     if(!saved.refresh_token){localStorage.removeItem(SESSION);return null;}
     try{
       const next=await apiRequest('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:saved.refresh_token}});
-      return saveSession(next);
-    }catch{localStorage.removeItem(SESSION);return null;}
+      if(safeJson(localStorage.getItem(SESSION)).refresh_token!==saved.refresh_token)return null;return saveSession(next);
+    }catch{throw Error("会话刷新失败，请检查网络或重新登录。");}
   }
   async function accountEmail(username){
     const normalized=username.normalize('NFKC').trim().toLowerCase();
@@ -260,22 +264,39 @@
     busy=true;
     try{
       const id=await identify(hex);
+      if(!localStorage.getItem('flow-base-id')&&Number(localStorage.getItem(REV))>0&&localStorage.getItem(BASE)&&localStorage.getItem('flow-trusted')==='1')localStorage.setItem('flow-base-id',id);
       for(let attempt=0;;attempt++){
-        const base=JSON.parse(localStorage.getItem(BASE)||'{}');
+        const revision=localStorage.getItem('flow-base-id')===id?Number(localStorage.getItem(REV)||0):0;
+        const base=revision>0&&localStorage.getItem('flow-base-id')===id?JSON.parse(localStorage.getItem(BASE)||'{}'):{};
         const remoteData=(await requestRemote(id)).body;
         const remote=remoteData.bundle?await decode(remoteData.bundle,hex):null;
         const local=await collect();
         if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
+        if(remoteData.revision<revision||(!remote&&revision>0))throw Error('云端版本异常，保留本机数据');
+        if(remote)validate(remote);
         const issues=[];
+        if(stable(local)!==stable(remote)){
+          await snapshot(local,'同步前本机');
+          if(remote)await snapshot(remote,'同步前云端');
+        }
         const resolve=(path,l,r)=>{
           const key=JSON.stringify([id,path,l,r]);
           if(decisions.has(key))return decisions.get(key)==='cloud'?r:l;
           issues.push({key,path,local:l,cloud:r});return r;
         };
+        if(!base.tasks&&remote&&stable(local)!==stable(remote)&&hasRecords(local)){
+          const approval=JSON.stringify([id,'首次比较',local,remote]);
+          if(!decisions.has(approval)){
+            showConflicts([{key:approval,path:['缺少共同版本，展开比较'],local,cloud:remote,review:true}]);
+            throw Error('同步暂停，请核对首次合并');
+          }
+        }
+        resolve.review=true;
         const merged=remote?mergeBundle(local,remote,base,resolve):local;
         if(issues.length){showConflicts(issues);throw Error('同步已暂停：请打开「同步」核对 '+issues.length+' 处差异。');}
         let savedRevision=remoteData.revision||0;
         if(!remote||stable(merged)!==stable(remote)){
+          if(stable(await collect())!==stable(local)){queued=true;throw Error('重新比较本机修改');}
           const bundle=await encode(merged,hex);
           if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
           const saved=await requestRemote(id,{method:'PUT',body:JSON.stringify({bundle,revision:savedRevision})});
@@ -287,11 +308,14 @@
         }
         if(localStorage.getItem(KEY)!==hex)throw new Error('同步身份已切换。');
         const current=await collect();
-        const next=stable(current)===stable(local)?merged:mergeBundle(current,merged,local);
+        if(stable(current)!==stable(local)){queued=true;throw Error('同步期间有新编辑，正在重新比较');}
+        const next=merged;
+        for(const name of ['topics','entries'])next.knowledge[name].sort((a,b)=>indexedDB.cmp(a.id,b.id));
         if(stable(next)!==stable(current))await apply(next,current);
         if(stable(next)!==stable(merged))queued=true;
-        localStorage.setItem(BASE,JSON.stringify(merged));
-        localStorage.setItem(REV,String(savedRevision));
+        if(queued||stable(await collect())!==stable(merged)){queued=true;throw Error('本机仍有待同步内容');}
+        localStorage.setItem(BASE,JSON.stringify(merged));localStorage.setItem('flow-base-id',id);
+        localStorage.setItem(REV,String(savedRevision));localStorage.setItem('flow-last',new Date().toISOString());
         const parts=[
           ['每日待办与日程',v=>Object.fromEntries(Object.entries(v?.tasks||{}).filter(([k])=>k!=='@plans-v2'))],
           ['计划中心',v=>v?.tasks?.['@plans-v2']],['手记与内在花园',v=>v?.reflections],['知识流',v=>v?.knowledge]
@@ -317,6 +341,115 @@
   const syncReport=document.createElement('p');scope.append(syncReport);
   const issuesPane=document.createElement('section');
   dialog.querySelector('.sync-intro').after(scope,issuesPane);
+  const hasRecords=b=>Object.keys(b.tasks).length||Object.keys(b.reflections).length||b.knowledge.topics.length||b.knowledge.entries.length;
+  function validate(b){
+    if(!b||![b.tasks,b.reflections].every(x=>x&&typeof x==='object'&&!Array.isArray(x))||
+       ![b.knowledge?.topics,b.knowledge?.entries].every(a=>Array.isArray(a)&&a.every(x=>x&&x.id!=null)))throw Error('数据结构不完整，已停止写入');
+    JSON.stringify(b,(k,v)=>{if(['__proto__','prototype','constructor'].includes(k))throw Error('非法字段');return v;});
+  }
+  function historyStore(write,run){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open('flow-history-v25'+(window.flowSpace||''),1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('copies',{autoIncrement:true});
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const db=req.result,tx=db.transaction('copies',write?'readwrite':'readonly');
+        const store=tx.objectStore('copies'),result=run(store);
+        tx.oncomplete=()=>{db.close();resolve(result?.result);};
+        tx.onabort=()=>{db.close();reject(tx.error);};
+      };
+    });
+  }
+  async function snapshot(data,label){
+    validate(data);
+    if(!hasRecords(data))return;
+    await historyStore(true,store=>{
+      const keys=store.getAllKeys();
+      keys.onsuccess=()=>{
+        const ids=keys.result;
+        const add=()=>{store.add({data,label,date:new Date().toISOString()});for(const id of ids.slice(0,-9))store.delete(id);};
+        if(!ids.length)return add();
+        const recent=store.getAll(IDBKeyRange.lowerBound(ids[Math.max(0,ids.length-2)]));
+        recent.onsuccess=()=>{if(!recent.result.some(x=>stable(x.data)===stable(data)))add();};
+      };
+    });
+  }
+  const management=document.createElement('details');
+  management.innerHTML='<summary>账号与数据管理</summary><p></p><button type="button">导出全部个人数据</button> <button type="button">历史备份</button><label>导入备份 JSON<input type="file" accept=".json"></label><section></section>';
+  scope.after(management);
+  const info=management.querySelector('p'),preview=management.querySelector('section');
+  function action(parent,label,fn){
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    b.onclick=()=>Promise.resolve().then(fn).catch(e=>info.textContent=e.message);parent.append(b);
+  }
+  function differences(a,b){
+    const changes=[];
+    function visit(x,y,path){
+      if(stable(x)===stable(y))return;
+      if(x&&y&&typeof x==='object'&&typeof y==='object'&&!Array.isArray(x)&&!Array.isArray(y)&&path.length<3){
+        for(const k of new Set([...Object.keys(x),...Object.keys(y)]))visit(x[k],y[k],[...path,k]);
+      }else changes.push({path,x,y});
+    }
+    visit(a,b,[]);return changes;
+  }
+  async function report(){
+    try{
+      const count=differences(safeJson(localStorage.getItem(BASE)),await collect()).length;
+      info.textContent='本机已读取 · 与基准不同 '+count+' 项 · 上次同步 '+(localStorage.getItem('flow-last')||'暂无记录');
+    }catch{info.textContent='本机读取失败，暂缓同步';}
+  }
+  management.ontoggle=()=>{if(management.open)report();};
+  function gardenKey(){return 'inner-garden-v1:'+(localStorage.getItem(ACCOUNT_USER)||localStorage.getItem(KEY)||'local');}
+  async function fullData(){
+    const data=await collect(),garden=localStorage.getItem(gardenKey());
+    if(garden)data.privateGarden=JSON.parse(garden);
+    return data;
+  }
+  const [download,historyButton]=management.querySelectorAll('button');
+  download.onclick=async()=>{try{exportBackup({...await fullData(),exportedAt:new Date().toISOString()});}catch(e){info.textContent=e.message;}};
+  historyButton.onclick=async()=>{
+    preview.replaceChildren();
+    const rows=await historyStore(false,s=>s.getAll());
+    if(!rows.length)preview.textContent='暂无快照';
+    for(const row of rows.reverse())action(preview,row.date+' '+row.label,()=>compare(row.data,row.date));
+  };
+  const file=management.querySelector('input');
+  file.onchange=async()=>{
+    try{const f=file.files[0];if(f)await compare(JSON.parse(await f.text()),f.name);}
+    catch(e){info.textContent=e.message;}
+    finally{file.value='';}
+  };
+  async function compare(input,date){
+    validate(input);
+    const before=await fullData(),picked=[];
+    const incoming={tasks:input.tasks,reflections:input.reflections,knowledge:input.knowledge};
+    if(input.privateGarden)incoming.privateGarden=input.privateGarden;
+    const rows=differences(before,incoming).filter(c=>c.y!==undefined);
+    preview.replaceChildren(document.createTextNode((input.exportedAt||date)+' · '+rows.length+' 项可恢复差异'));
+    for(const row of rows){
+      const d=document.createElement('details'),title=document.createElement('summary'),check=document.createElement('input'),text=document.createElement('pre');
+      check.type='checkbox';title.append(check,row.path.join(' / '));row.check=check;
+      text.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';text.textContent=JSON.stringify({本机:row.x,备份:row.y},null,2);
+      d.append(title,text);preview.append(d);
+    }
+    if(rows.length)action(preview,'恢复勾选内容',async()=>{
+      picked.length=0;if(busy||stable(before)!==stable(await fullData()))throw Error('数据已更新，请重新比较');
+      const next=structuredClone(before);
+      for(const {path,y,check} of rows){
+        if(!check.checked)continue;
+        const parent=path.slice(0,-1).reduce((o,k)=>o[k],next),key=path.at(-1);
+        parent[key]=mergePlanValue(parent[key],y,undefined,path,(p,l,r)=>confirm(p.join('/')+' 有差异，采用备份值？取消保留本机。')?r:l);
+        picked.push(path);
+      }
+      if(!picked.length||!confirm('恢复所选内容？将先保留本机快照。'))return;
+      await snapshot(before,'恢复前');
+      if(busy||stable(before)!==stable(await fullData()))throw Error('数据已更新，请重新比较');
+      await apply(next,before);
+      if(next.privateGarden)localStorage.setItem(gardenKey(),JSON.stringify(next.privateGarden));
+      if(stable(await fullData())!==stable(next))throw Error('写入后存在差异，请核对历史快照');
+      location.reload();
+    });
+  }
   function exportBackup(bundle){
     const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='FlowList-登录前本机备份-'+new Date().toISOString().slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -325,7 +458,7 @@
     issuesPane.replaceChildren();
     for(const issue of issues){
       const block=document.createElement('details'),name=document.createElement('summary');name.textContent=issue.path.join(' / ');block.append(name);
-      for(const [label,side,value] of [['保留本机','local',issue.local],['保留云端','cloud',issue.cloud]]){
+      for(const [label,side,value] of issue.review?[['确认合并，继续核对冲突','merge',{本机:issue.local,云端:issue.cloud}]]:[['保留本机','local',issue.local],['保留云端','cloud',issue.cloud]]){
         const preview=document.createElement('pre');preview.style.whiteSpace='pre-wrap';preview.style.overflowWrap='anywhere';preview.textContent=JSON.stringify(value,null,2)??'（已删除）';
         const choose=document.createElement('button');choose.type='button';choose.textContent=label;choose.onclick=()=>{decisions.set(issue.key,side);block.remove();if(!issuesPane.childElementCount)syncNow();};block.append(preview,choose);
       }
@@ -397,16 +530,16 @@
       requireSupabase();message.textContent='正在创建 Supabase 账号…';
       const email=await accountEmail(username);
       const result=await authRequest('/auth/v1/signup',{email,password,data:{username}});
-      const session=saveSession(result);
+      const session=result;
       const salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
       const wrappedKey=legacyMigration?legacyMigration.wrapped_key:await wrapSyncKey(syncKey,password,salt),accountSalt=legacyMigration?legacyMigration.password_salt:salt,syncId=legacyMigration?legacyMigration.sync_id:await identify(syncKey);
       const imported=legacyMigration;
       await createAccountState(session,{user_id:session.user.id,username:imported?.username||username,password_salt:accountSalt,sync_id:syncId,wrapped_key:wrappedKey,encrypted_bundle:imported?.encrypted_bundle||null,revision:Number(imported?.revision||0),updated_at:imported?.updated_at||new Date().toISOString()});
+      saveSession(result);
       legacyMigration=null;migrationFile.value='';migrationStatus.textContent='';
       if(!oldKey||oldKey!==syncKey){localStorage.removeItem(REV);localStorage.removeItem(BASE);}
       localStorage.setItem(KEY,syncKey);localStorage.setItem(ACCOUNT_USER,session.user.id);accountPassword.value='';
-      window.dispatchEvent(new Event('sync:identity-changed'));showCurrent();setAccountView({id:session.user.id,username});
-      const syncResult=await syncNow();message.textContent=syncResult.ok?'账号已创建并完成同步。其他设备登录同一账号即可同步。':'账号已创建，但同步失败：'+syncResult.message;
+      sessionStorage.setItem('flow-login','1');location.reload();
     }catch(error){message.textContent=error.message||'注册失败，请检查 Supabase 配置。';}
   }
   async function loginAccount(){
@@ -426,36 +559,26 @@
       if(await identify(syncKey)!==row.sync_id)throw new Error('账号同步密钥校验失败，请检查账号密码或历史备份。');
       const oldKey=localStorage.getItem(KEY);
       if(busy)throw Error('当前同步正在进行，请稍后重新登录。');
-      if(oldKey!==syncKey || !localStorage.getItem(BASE)){
+      if(localStorage.getItem(ACCOUNT_USER)&&localStorage.getItem(ACCOUNT_USER)!==session.user.id)throw Error('请先退出当前账号。');
+      if(!localStorage.getItem('flowlist-original-owner')){
         const local=await collect();
-        if(row.encrypted_bundle){
-          const cloud=await decode(row.encrypted_bundle,syncKey);
-          if(stable(local)!==stable(cloud)){
-            if(!confirm('首次连接或重新连接时优先读取云端。此设备当前内容会先导出为本地 JSON 备份，再载入账号数据。继续？')){message.textContent='已取消，设备和云端内容均已保留。';return;}
-            exportBackup(local);
-          }
-          // A cloud-first read treats the current snapshot as unchanged at login.
-          localStorage.setItem(BASE,JSON.stringify(local));localStorage.setItem(REV,'0');
-        }else{
-          if((oldKey&&oldKey!==syncKey)||await hasLocalContent()){
-            if(!confirm('此账号云端为空。将本机已保存的内容上传至该账号？')){message.textContent='已取消登录。';return;}
-          }
-          localStorage.removeItem(BASE);localStorage.removeItem(REV);
-        }
+        await snapshot(local,'首次登录前');
+        if(oldKey!==syncKey&&hasRecords(local)&&!confirm('确认本机原有数据属于此账号？确认后将比较差异。取消可先导出。'))return;
+        localStorage.setItem('flowlist-original-owner',session.user.id);
       }
       saveSession(result);
       localStorage.setItem(KEY,syncKey);localStorage.setItem(ACCOUNT_USER,session.user.id);accountPassword.value='';
-      window.dispatchEvent(new Event('sync:identity-changed'));showCurrent();setAccountView({id:session.user.id,username:row.username});
-      message.textContent='正在连接账号数据…';const syncResult=await syncNow();message.textContent=syncResult.ok?'登录成功并完成同步。':'已登录，但同步失败：'+syncResult.message;
+      sessionStorage.setItem('flow-login','1');location.reload();
     }catch(error){message.textContent=error.message||'登录失败，请检查网络后重试。';}
   }
   async function logoutAccount(){
-    try{const session=await activeSession();if(session)await authRequest('/auth/v1/logout',{},session);}catch{}
-    for(const name of [KEY,REV,BASE,PREV,ACCOUNT_USER,SESSION])localStorage.removeItem(name);
-    decisions.clear();showConflicts([]);syncReport.textContent='';accountPassword.value='';setAccountView(null);showCurrent();status('已退出网页账号，本机记录仍保留');message.textContent='已退出账号。';
+    if(busy){message.textContent='正在同步，请稍后退出';return;}
+    clearTimeout(timer);
+    for(const name of [KEY,ACCOUNT_USER,SESSION])localStorage.removeItem(name);
+    location.reload();
   }
 
-  button.onclick=()=>{showCurrent();dialog.showModal();refreshAccount();};
+  button.onclick=()=>{report();showCurrent();dialog.showModal();refreshAccount();};
   dialog.querySelector('.account-register').onclick=registerAccount;
   dialog.querySelector('.account-login').onclick=loginAccount;
   dialog.querySelector('.account-sync-now').onclick=async()=>{message.textContent='正在同步…';const result=await syncNow();message.textContent=result.ok?'同步完成。':'同步失败：'+result.message;};
@@ -509,9 +632,10 @@
   const storageSet=function(key,value){originalSet.call(this,key,value);if(this===localStorage&&[TASKS,REFLECTIONS].includes(key)&&!active)queue();};
   Storage.prototype.setItem=storageSet;
   window.addEventListener('storage',e=>{if([TASKS,REFLECTIONS].includes(e.key))syncNow();});
-  window.addEventListener('focus',()=>syncNow());
+  window.addEventListener('online',queue);window.addEventListener('focus',queue);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow();});
   setInterval(()=>{if(!document.hidden)syncNow();},45000);
   showCurrent();
-  if(localStorage.getItem(KEY))syncNow();
+  if(sessionStorage.getItem('flow-login')){sessionStorage.removeItem('flow-login');button.click();message.textContent='已登录。请核对数据后点击立即同步。';}
+  else if(localStorage.getItem(KEY))syncNow();
 })();

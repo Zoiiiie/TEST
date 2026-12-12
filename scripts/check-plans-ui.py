@@ -184,6 +184,37 @@ try:
             assert driver.execute_script('return document.documentElement.scrollWidth<=innerWidth'),(page,width)
             driver.save_screenshot(str(out/f'{device}-garden-{page}.png'))
 
+    driver.get(root+'/index.html')
+    driver.execute_script("""
+      localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({day:{journal:'A'}}));
+      window.backupBlob=null;
+      URL.createObjectURL=b=>{window.backupBlob=b;return 'about:blank'};
+      HTMLAnchorElement.prototype.click=()=>{};
+      document.getElementById('sync-open').click();
+      document.querySelector('.sync-dialog details + details').open=true;
+      [...document.querySelectorAll('button')].find(b=>b.textContent==='导出全部个人数据').click();
+    """)
+    WebDriverWait(driver,5).until(lambda d:d.execute_script('return !!window.backupBlob'))
+    driver.execute_script("""
+      localStorage.setItem('daily-task-map-reflections-v1',JSON.stringify({day:{journal:'B'},other:{journal:'C'}}));
+      const f=document.querySelector('.sync-dialog input[accept=".json"]'),dt=new DataTransfer();
+      dt.items.add(new File([backupBlob],'FlowList-登录前本机备份-test.json'));
+      f.files=dt.files;f.dispatchEvent(new Event('change'));
+    """)
+    WebDriverWait(driver,5).until(lambda d:d.execute_script("return !!document.querySelector('.sync-dialog details section input[type=checkbox]')"))
+    driver.execute_script("""
+      window.confirm=()=>true;
+      document.querySelector('.sync-dialog details section input[type=checkbox]').checked=true;
+      [...document.querySelectorAll('button')].find(b=>b.textContent==='恢复勾选内容').click();
+    """)
+    WebDriverWait(driver,6).until(lambda d:d.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).day.journal==='A'"))
+    driver.refresh()
+    assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')).other.journal")=='C'
+    for uid,expected in [('one','A'),('two',None),('one','A')]:
+        driver.execute_script("localStorage.setItem('daily-map-account-user-v1',arguments[0])",uid)
+        driver.refresh()
+        assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')||'{}').day?.journal") == expected
+
 finally:
     driver.quit()
     server.shutdown()
