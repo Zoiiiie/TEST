@@ -131,6 +131,15 @@ try:
     driver.get(root+'/garden.html#profile')
     click('进入试读／继续探索')
     click('思维与认知　0/9')
+    for width in [390,1440]:
+        driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=844,deviceScaleFactor=1,mobile=False))
+        assert driver.execute_script("""
+          const help=document.querySelector('#panel details');
+          help.querySelector('summary').click();
+          const visible=help.open&&help.innerText.includes('耳机')&&document.documentElement.scrollWidth<=innerWidth;
+          help.querySelector('summary').click();
+          return visible;
+        """)
     click('偶尔')
     driver.refresh()
     click('进入试读／继续探索')
