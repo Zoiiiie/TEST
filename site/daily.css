@@ -41,3 +41,19 @@ main .daily-toolbar{margin:0 0 12px;justify-content:flex-start}
  .daily-day-heading .muted{min-width:40%}
  .daily-day .canvas{cursor:auto}
 }
+.daily-progress{width:clamp(66px,9vw,145px);height:6px;appearance:none;border:0;border-radius:8px;overflow:hidden;background:#e5ede6;accent-color:#759783}
+.daily-progress::-webkit-progress-bar{background:#e5ede6}
+.daily-progress::-webkit-progress-value{background:#759783;border-radius:8px}
+.daily-day-heading .muted{margin-left:0}
+.daily-day-heading{border:1px solid #e3e9e1;border-radius:12px 12px 0 0}
+.daily-day .node .inline-title{font:550 15px/1.6 system-ui}
+.daily-day .node .star{font-size:18px;line-height:1.2}
+.daily-day .node .star[aria-pressed=true]{color:#a9753a}
+.daily-day .node .task-menu:not([open]){vertical-align:middle}
+.daily-day .node .task-menu summary{min-height:23px;line-height:23px;color:#6e7d74}
+.daily-day .node .task-menu summary::-webkit-details-marker{display:none}
+@media(min-width:900px){
+ .layout main{display:grid;grid-template-columns:1fr auto;align-items:center}
+ .layout main .daily-desk{grid-column:1/-1}
+ .layout main .daily-toolbar{justify-self:end}
+}

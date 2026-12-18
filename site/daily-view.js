@@ -12,10 +12,13 @@
   }
   function commit(next,date,id){
     const before=records;
+    if(localStorage.getItem(key)!==storedTasks)return alert('本机已有更新，请重新载入最新任务后再接续。');
     records=next;
     if(!save(false)){
       records=before;
-      byId('status').replaceChildren('保存失败，接续变更尚未应用。',button('重试保存','btn',()=>commit(next,date,id)));
+      byId('editor').close();
+      const retryBase=JSON.stringify(before);
+      byId('status').replaceChildren('保存失败，接续变更尚未应用。',button('重试保存','btn',()=>{if(JSON.stringify(records)!==retryBase)return alert('数据已变化，请从原任务重新接续。');commit(next,date,id);}));
       return;
     }
     byId('editor').close();
@@ -23,7 +26,8 @@
   }
   function resume(item,date){
     const next=structuredClone(records),all=PlanModel.entries(next);
-    const source=item?.id?all.find(e=>e.task.id===item.id):all[entries().findIndex(e=>e.task===item)];
+    const position=entries().findIndex(e=>e.task===item);
+    const source=position>=0?all[position]:all.find(e=>item?.id&&e.task.id===item.id);
     if(byId('editor').open&&draft.base!==localStorage.getItem(key))return alert('任务已有更新，请重新打开后再接续。');
     if(!source||!date||date<=source.date||!active(item))return alert('请选择原日期之后的日期及未完成的普通任务。');
     const parent=all.find(e=>e.task.children===source.list)?.task;
@@ -36,7 +40,9 @@
       t.gardenSeries||=t.id;
       const existing=target.get(t.gardenSeries);
       if(existing)return null;
-      const id=instance(t.gardenSeries,date);
+      let id=instance(t.gardenSeries,date);
+      let suffix=0;
+      while(all.some(e=>e.task.id===id))id=instance(t.gardenSeries,date)+'-'+(++suffix);
       (t.continuedTo??={})[date]=id;
       const children=(t.children||[]).map(child=>copy(child,t.title)).filter(Boolean);
       const run={...t,id,children,boardStatus:'todo',time:'',endTime:'',sourceDate:source.date,sourceId:t.id,parentTitle:parentTitle||'',dateChanges:[]};
@@ -46,6 +52,7 @@
     }
     const existing=target.get(item.gardenSeries||item.id);
     if(existing){byId('editor').close();return show(date,existing.task.id);}
+    if(window.flowBackupFailed)return alert('本机空间不足，未完成升级前备份。请先导出个人数据。');
     if(!confirm('接续「'+item.title+'」至 '+date+'？原记录及截止日期保留，具体时段可重新安排。'))return;
     const run=copy(source.task,parent?.title);
     run.priorDone=finished;
@@ -68,7 +75,11 @@
   }
   function decorate(t,node,content,ops){
     if(t.id)node.dataset.execution=t.id;
-    const jump=(label,date,id)=>content.append(button(label+' '+date.slice(5),'trace',()=>show(date,id)));
+    const jump=(label,date,id)=>content.append(button(label+' '+date.slice(5),'trace',()=>{
+      const found=entries().find(e=>e.task.id===id);
+      if(found)show(found.date,id);
+      else alert('关联执行记录已移除。');
+    }));
     if(t.parentTitle)content.append(element('small','',t.parentTitle));
     if(t.deadline)content.append(element('small','','截止 '+t.deadline));
     if(t.sourceDate){

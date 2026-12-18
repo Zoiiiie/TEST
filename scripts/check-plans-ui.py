@@ -290,6 +290,15 @@ try:
     """)
     driver.get(root+'/plans.html#plans')
     assert driver.execute_script("const d=PlanModel.read();return PlanModel.goalTree(d).percent(PlanModel.store(d).yearGoals.yr)") == 50
+    for width,height,device in [(390,844,'mobile'),(1440,960,'desktop')]:
+        driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=height,deviceScaleFactor=1,mobile=False))
+        driver.execute_script("""
+          const card=[...document.querySelectorAll('.goal-board article')].find(x=>x.textContent.includes('月度验收'));
+          card.querySelector('details:has(.goal-tree)').open=true;
+          card.scrollIntoView({block:'center'});
+        """)
+        assert driver.execute_script('return document.documentElement.scrollWidth<=innerWidth')
+        driver.save_screenshot(str(out/f'{device}-hierarchy.png'))
     driver.execute_script("""
       const card=[...document.querySelectorAll('.goal-board article')].find(x=>x.textContent.includes('月度验收'));
       const line=[...card.querySelectorAll('.goal-line')].find(x=>x.querySelector('strong')?.textContent==='s12');

@@ -345,7 +345,10 @@ function renderDay(date){
   const entry=element('section','daily-day');entry.dataset.date=date;
   const summary=element('div','daily-day-heading');const dateLabel=element('strong','',date);const count=element('span','muted','');summary.append(dateLabel,count);
   const canvas=element('div','canvas');canvas.setAttribute('aria-label',date+' 可编辑思维导图');const map=element('div','map');canvas.append(map);
-  const counts=renderMap(date,map);count.textContent=counts.done+' / '+counts.total+' 项已完成';
+  const counts=renderMap(date,map);
+  const meter=element('progress','daily-progress');
+  meter.max=counts.total||1;meter.value=counts.done;meter.setAttribute('aria-label','当日完成进度');
+  summary.insertBefore(meter,count);count.textContent=counts.done+' / '+counts.total+' 项已完成';
   const reflectionsArea=element('div','reflection-grid');
   const journalPanel=element('section','panel');journalPanel.append(element('h2','','手记'));const journal=element('textarea');journal.placeholder='今天发生了什么？我有什么感受？';journal.value=reflections[date]?.journal||'';journal.oninput=()=>{(reflections[date]??={}).journal=journal.value;saveReflections();};journalPanel.append(journal);
   const notion=element('section','panel');notion.append(element('h2','','notion'));const snapshot=notionForDate(date);if(snapshot){if(snapshot.method)notion.append(element('p','muted',snapshot.method));notion.append(element('p','',snapshot.message),element('p','',snapshot.action));}if(reflections[date]?.focus)notion.append(element('p','history-journal','此前的专注笔记：'+reflections[date].focus));

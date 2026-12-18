@@ -9,7 +9,7 @@ const taskPriorities={...priorities,...Object.fromEntries(['重要且紧急','�
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(label,fn){const b=el('button',label);b.type='button';b.onclick=()=>safe(fn);return b;}
 function safe(fn){try{return fn();}catch(e){error=e.message;$('status').textContent=error;}}
-function write(){guard();M.write(data);error='';render();}
+function write(){guard();M.write(data);error='';render();$('status').textContent='本机已保存';}
 function row(...nodes){const n=el('div',undefined,'row');n.append(...nodes);return n;}
 function opt(vals,selected=''){const n=el('select');for(const [v,label] of Object.entries(vals))n.add(new Option(label,v));n.value=selected;return n;}
 function field(name,type='text',val='',opts={},parent=fields){const l=el('label',name);let n;if(type==='select')n=opt(opts,val);else if(type==='textarea'){n=el('textarea');n.value=val||'';}else{n=el('input');n.type=type;if(type==='checkbox')n.checked=!!val;else n.value=val??'';}l.append(n);parent.append(l);return n;}

@@ -10,7 +10,7 @@
   const originalSet=Storage.prototype.setItem;
   let active=false,busy=false,queued=false,timer;
   const decisions=new Map();
-  const status=text=>{syncReport.dataset.state=text;const node=document.getElementById('status');if(node)node.textContent=text;};
+  const status=text=>{syncReport.dataset.state=text;const node=document.getElementById('status');if(node&&!node.querySelector('button'))node.textContent=text;};
   const stable=value=>JSON.stringify(value,(key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
   const safeJson=value=>{try{return JSON.parse(value)||{};}catch{return {};}}
   function binaryText(bytes){
@@ -281,7 +281,7 @@
   async function runSync(retries){
     if(busy){queued=true;return {ok:false,message:'同步正在进行，请稍后查看页面顶部状态。'};}
     const hex=localStorage.getItem(KEY);if(!hex)return {ok:false,message:'尚未设置个人同步口令。'};
-    busy=true;
+    busy=true;status('云端同步中…');
     try{
       const id=await identify(hex);
       if(!localStorage.getItem('flow-base-id')&&Number(localStorage.getItem(REV))>0&&localStorage.getItem(BASE)&&localStorage.getItem('flow-trusted')==='1')localStorage.setItem('flow-base-id',id);
@@ -363,9 +363,9 @@
         syncReport.textContent='最近同步　上传：'+direction(remote,merged)+'；接收：'+direction(local,merged);
         break;
       }
-      decisions.clear();showConflicts([]);const done='已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+      decisions.clear();showConflicts([]);const done='云端已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
       status(done);return {ok:true,message:done};
-    }catch(error){const reason=error.message||'同步失败，请检查网络。';status(reason);return {ok:false,message:reason};}
+    }catch(error){const reason=error.message||'同步失败，请检查网络。';status('云端待重试 · '+reason);return {ok:false,message:reason};}
     finally{busy=false;if(queued){queued=false;queue();}report();}
   }
   function queue(){if(!localStorage.getItem(KEY))return;clearTimeout(timer);timer=setTimeout(()=>syncNow(),900);}
