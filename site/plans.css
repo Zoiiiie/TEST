@@ -16,3 +16,6 @@ main{max-width:1440px}h1{font-size:28px}h2{font-size:19px}h3{font-size:17px}.goa
 .goal-line summary{font-size:13px;color:#4b685e;cursor:pointer}
 .goal-table .goal-tree{min-width:245px}
 @media(max-width:740px){.goal-board{grid-template-columns:minmax(0,1fr)}}
+.goal-actions{margin-top:6px;color:#68786e}
+.goal-actions>summary{cursor:pointer;list-style:none;font-weight:700}
+.goal-board article:has(.goal-tree details[open]){grid-column:1/-1}

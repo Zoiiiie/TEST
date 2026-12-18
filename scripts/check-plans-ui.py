@@ -240,6 +240,38 @@ try:
     """)
     driver.refresh()
     assert driver.execute_script("return !!document.querySelector('[data-execution^=\"run:root26\"]')")
+    driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=1440,height=960,deviceScaleFactor=1,mobile=False))
+    driver.execute_script("""
+      const d=PlanModel.read();
+      let t=d[PlanModel.today()].life.find(x=>x.sourceId==='root26');
+      for(let i=0;i<6;i++){const child=PlanModel.task('下级任务 '+i);t.children.push(child);t=child;}
+      for(let i=0;i<10;i++)PlanModel.put(d,PlanModel.task('画布验收 '+i),PlanModel.today());
+      PlanModel.write(d);
+    """)
+    driver.refresh()
+    from selenium.webdriver.common.action_chains import ActionChains
+    canvas=driver.find_element(By.CSS_SELECTOR,'.daily-day .canvas')
+    driver.execute_script("arguments[0].scrollIntoView({block:'center'})",canvas)
+    w,h=canvas.size['width'],canvas.size['height']
+    ActionChains(driver).move_to_element_with_offset(canvas,w//2-30,h//2-23).click_and_hold().move_by_offset(-95,-90).release().perform()
+    assert driver.execute_script('return arguments[0].scrollLeft>0&&arguments[0].scrollTop>0',canvas)
+    click('回到起点')
+    click('宽屏')
+    assert driver.execute_script('return arguments[0].clientWidth>arguments[1]',canvas,w)
+    click('退出宽屏')
+    driver.execute_script("""
+      const d=PlanModel.read(),source=d['2025-12-16'].life[0];
+      DailyView.resume(source,PlanModel.today());
+    """)
+    assert driver.execute_script("return PlanModel.read()[PlanModel.today()].life.filter(t=>t.sourceId==='root26').length") == 1
+    driver.execute_script("""
+      window.confirm=()=>true;
+      const source=PlanModel.read()['2025-12-16'].life[0];
+      DailyView.resume(source.children[1],'2027-01-02');
+    """)
+    assert driver.execute_script("return PlanModel.read()['2027-01-02'].life[0].parentTitle==='接续验收'")
+    driver.execute_script("document.querySelector('.task-menu button:last-child');window.confirm=()=>true;[...document.querySelectorAll('.task-menu button')].find(b=>b.textContent==='撤销接续').click()")
+    assert driver.execute_script("return PlanModel.read()['2027-01-02'].life.length") == 0
     driver.execute_script("""
       const data=PlanModel.read(),db=PlanModel.store(data);
       const month=PlanModel.today().slice(0,7);

@@ -103,7 +103,7 @@
         }
         box.append(line);
       }
-      if(!list.length&&!isYear&&g.mode!=='average')execution(g,box);
+      if(!list.length&&!isYear&&!g.archived&&g.mode!=='average')execution(g,box);
       return section('下级计划 · '+list.filter(complete).length+' / '+list.length+' 已完成','tree-'+g.id,false,box);
     }
     const y = db.years[year] || {}, m = db.months[month] || {};
@@ -158,7 +158,15 @@
         const heading=card.querySelector('h3');
         heading.onclick=()=>hierarchy.open=!hierarchy.open;
         if(g.annualId)heading.after(el('small','年度 · '+(db.yearGoals[g.annualId]?.title||'已解除')));
-        card.append(hierarchy);group.grid.append(card);return;
+        const actions=el('details',undefined,'goal-actions');
+        actions.append(el('summary','···'));
+        for(const r of card.querySelectorAll(':scope > .row'))if([...r.querySelectorAll('button')].some(b=>b.textContent==='编辑'))actions.append(r);
+        if(g.year)card.prepend(el('small',g.archived?'已归档':complete(g)?'已完成':'进行中'));
+        if(g.year){
+          const buttons=hierarchy.querySelector('.goal-tree');
+          card.append(row(buttons.children[0],buttons.children[2]));
+        }
+        card.append(hierarchy,actions);group.grid.append(card);return;
       }const tr=group.table.insertRow();tr.insertCell().append(button(g.title,()=>edit(g)),el('small',db.yearGoals[g.annualId]?.title||''),hierarchy);for(const t of [g.category||'未分类',g.archived?'已归档':pct>=100?'已完成':'进行中',amount||'—'])tr.insertCell().textContent=t;const cell=tr.insertCell();if(pct!=null)cell.append(el('span',pct+'% '),goalBar(pct));else cell.textContent='暂无进度';tr.insertCell().textContent=g.date||'—';tr.insertCell().append(button('编辑',()=>edit(g)));};
     }
     function goalForm(goal, wish,categoryName='',parent) {
@@ -189,7 +197,13 @@
           if(goal && goal.month!==date.value && !confirm('将目标移至 '+date.value+'？原月份的重点引用将解除。'))return;
           if(goal?.annualId&&goal.annualId!==annual.value&&!confirm('原年度关联将发生变化。确认使用当前选择？'))return;
           if(annual.value&&annual.value!==goal?.annualId&&!auto(db.yearGoals[annual.value]))return;
-          if(goal && goal.month!==date.value)dropTopReferences(goal.id);
+          if(goal && goal.month!==date.value){
+            dropTopReferences(goal.id);
+            for(const child of tree.children(goal)){
+              child.period=date.value;
+              for(const micro of tree.children(child))micro.period=date.value;
+            }
+          }
           const id=goal?.id || uid();
           db.monthGoals[id]={...goal,id,title:name,date:deadline.value,month:date.value,type:type.value,target:Number(target.value)||1,actual:Number(actual.value)||0,unit:unit.value.trim(),done:done.checked,category:category.value.trim(),annualId:annual.value,notes:notes.value.trim(),archived:goal?.archived||false};
           if(wish){persistYear();wish.converted={type:'month',id};}
@@ -211,6 +225,7 @@
         const refs=available.map(g=>[g,field('关联 '+g.month+' · '+g.title,'checkbox',Boolean(goal&&g.annualId===goal.id))]);
         return ()=>{
           if(!title.value.trim())throw Error('请填写年度目标。');
+          if(!goal&&refs.some(([,c])=>c.checked)&&mode.value==='manual'&&confirm('按已选月度目标自动汇总？'))mode.value='average';
           persistYear();const id=goal?.id||uid();
           db.yearGoals[id]={...goal,id,year,category:category.value.trim(),title:title.value.trim(),date:date.value,standard:standard.value.trim(),mode:mode.value,progress:Number(progress.value)||0};
           refs.forEach(([g,c])=>{if(c.checked)g.annualId=id;else if(g.annualId===id)g.annualId='';});

@@ -59,7 +59,7 @@
           detail.append(heading,el('p','上年度回顾 / 现状'),el('div',item.review||'尚未填写'),el('p','本年度方向与调整'),el('div',item.direction||'尚未填写'));
           card.append(detail,el('p',item.direction||'尚未填写本年度方向','area-excerpt'));
           const links=goals.filter(g=>(item.goalIds||[]).includes(g.id));
-          if(links.length){card.append(el('small','关联年度目标 · '+links.length+' 项'));for(const g of links){const refs=Object.values(ctx.db.monthGoals).filter(v=>v.annualId===g.id&&!v.archived);const pct=g.mode==='linked'?(refs.length?Math.round(100*refs.filter(complete).length/refs.length)+'%':'暂无进度'):(g.progress||0)+'%';card.append(el('small',g.title+' · '+pct));}}
+          if(links.length){card.append(el('small','关联年度目标 · '+links.length+' 项'));for(const g of links){const score=ctx.M.goalTree(ctx.data).percent(g),pct=score==null?'尚未拆分':Math.round(score)+'%';card.append(el('small',g.title+' · '+pct));}}
           card.append(row(button('编辑',()=>start(item,'sub')),menu(item)));group.append(card);
         }
       }

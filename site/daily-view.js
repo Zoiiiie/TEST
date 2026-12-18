@@ -23,7 +23,8 @@
   }
   function resume(item,date){
     const next=structuredClone(records),all=PlanModel.entries(next);
-    const source=all[entries().findIndex(e=>e.task===item)];
+    const source=item?.id?all.find(e=>e.task.id===item.id):all[entries().findIndex(e=>e.task===item)];
+    if(byId('editor').open&&draft.base!==localStorage.getItem(key))return alert('任务已有更新，请重新打开后再接续。');
     if(!source||!date||date<=source.date||!active(item))return alert('请选择原日期之后的日期及未完成的普通任务。');
     const parent=all.find(e=>e.task.children===source.list)?.task;
     const finished=[...(item.priorDone||[])];
@@ -44,7 +45,7 @@
       return run;
     }
     const existing=target.get(item.gardenSeries||item.id);
-    if(existing)return show(date,existing.task.id);
+    if(existing){byId('editor').close();return show(date,existing.task.id);}
     if(!confirm('接续「'+item.title+'」至 '+date+'？原记录及截止日期保留，具体时段可重新安排。'))return;
     const run=copy(source.task,parent?.title);
     run.priorDone=finished;
@@ -58,7 +59,7 @@
     function detach(t){
       if(Object.keys(t.continuedTo||{}).length)throw Error('请先撤销后续接续。');
       const origin=all.find(x=>x.task.id===t.sourceId)?.task;
-      if(origin?.continuedTo)delete origin.continuedTo[t.sourceDate===e.date?t.sourceDate:e.date];
+      if(origin?.continuedTo)for(const [date,id] of Object.entries(origin.continuedTo))if(id===t.id)delete origin.continuedTo[date];
       t.children?.forEach(detach);
     }
     try{detach(e.task);}catch(err){return alert(err.message);}
@@ -69,9 +70,10 @@
     if(t.id)node.dataset.execution=t.id;
     const jump=(label,date,id)=>content.append(button(label+' '+date.slice(5),'trace',()=>show(date,id)));
     if(t.parentTitle)content.append(element('small','',t.parentTitle));
+    if(t.deadline)content.append(element('small','','截止 '+t.deadline));
     if(t.sourceDate){
       jump('接续自',t.sourceDate,t.sourceId);
-      if(!Object.keys(t.continuedTo||{}).length)ops.append(button('撤销接续','btn',()=>undo(t)));
+      if(!Object.keys(t.continuedTo||{}).length&&entries().some(e=>e.task===t&&e.list===records[e.date]?.[e.group]))ops.append(button('撤销接续','btn',()=>undo(t)));
     }
     for(const [date,id] of Object.entries(t.continuedTo||{}))jump('已接续至',date,id);
     if(t.priorDone?.length){
