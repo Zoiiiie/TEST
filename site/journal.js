@@ -43,7 +43,9 @@ const lines=[
   {text:'短暂的停顿可以是恢复，也可以是重新选择方向的时刻。',original:true}
 ];
 function refreshLine(){
-  const entry=lines[dailyIndex(shanghaiDay(),'reflection',lines.length)];
+  const date=shanghaiDay(),all=read(),day=all[date]??={};
+  const entry=day.lineSnapshot||DailyPool(date,'line',localStorage.getItem('daily-map-account-user-v1')||profileIdentity());
+  if(!day.lineSnapshot){day.lineSnapshot=entry;try{localStorage.setItem(storageKey,JSON.stringify(all));window.dispatchEvent(new Event('app:datachange'));}catch{document.getElementById('daily-line').title='本机空间不足，照见未保存';}}
   document.getElementById('daily-line').textContent=entry.text;
   const credit=document.getElementById('daily-credit');
   if(entry.source){

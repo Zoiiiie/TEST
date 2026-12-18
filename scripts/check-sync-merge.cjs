@@ -29,3 +29,9 @@ const separate=merge(locationBundle(first),locationBundle(second),original);
 assert.equal(Object.values(separate.tasks).flatMap(d=>d.work).length,1);
 assert.equal(separate.tasks[second].work[0].id,'carry');
 console.log('通过：离线两端移动至相同或不同日期，只保留一个有效任务');
+function nested(parent){
+ const x=locationBundle(date),w=x.tasks[date].work,t=w.pop();
+ for(const id of ['A','B','C'])w.push({id,children:id===parent?[t]:[]});
+ return x;
+}
+assert.deepEqual(merge(nested('B'),nested('C'),nested('A')),nested('C'));

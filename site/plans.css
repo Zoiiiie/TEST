@@ -19,3 +19,10 @@ main{max-width:1440px}h1{font-size:28px}h2{font-size:19px}h3{font-size:17px}.goa
 .goal-actions{margin-top:6px;color:#68786e}
 .goal-actions>summary{cursor:pointer;list-style:none;font-weight:700}
 .goal-board article:has(.goal-tree details[open]){grid-column:1/-1}
+#app .library-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:16px;margin-top:18px}
+.library-gallery article{border:1px solid #dfe5de;border-radius:12px;padding:16px;background:white;min-width:0}
+.preset-thumb{background:#edf3ee;padding:14px 20px;border-radius:8px;font-size:13px;line-height:1.8;margin-bottom:12px;color:#445c53}
+article:nth-child(3n+2) .preset-thumb{background:#edf1f7}article:nth-child(3n) .preset-thumb{background:#f7f1eb}
+.preset-entry{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:10px;border-top:1px solid #e6ebe5}
+.preset-entry input{max-width:100%;min-width:0}.preset-entry label{min-width:0}
+#app button[aria-pressed=true]{background:#45695b;color:white}

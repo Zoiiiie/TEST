@@ -41,6 +41,7 @@ function render(){safe(()=>{
  $('legacy').replaceChildren();
  if(history&&['plans','sops','templates'].includes(view)){app.append(button('返回当前计划中心',()=>go(view)));window.PlanHistory(view,data);return;}
  (views[view]||views.plans).render({app,data,db,month,year:month.slice(0,4),today:M.today(),M,el,button,row,field,form,write,saveAreas,render,setMonth,go});
+ PlanLibrary.notice({app,row,el,button,M,render});
  const legacyKey={plans:'plans',sops:'sops',templates:'templates'}[view];
  if(legacyKey&&Object.keys(db[legacyKey]||{}).length)$('legacy').append(button('查看旧版'+{plans:'长期项目',sops:'流程',templates:'自定义模板'}[view],()=>go('history-'+view)));
 });}

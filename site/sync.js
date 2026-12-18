@@ -152,8 +152,8 @@
     // A task moved on two offline devices may now occur under two date keys.
     const locations=data=>{
       const map=new Map();
-      function walk(list,day){for(const t of list||[]){if(t.id&&t.dateChanges?.length){const rows=map.get(t.id)||[];rows.push({list,t,day});map.set(t.id,rows);}walk(t.children,day);}}
-      for(const [day,record] of Object.entries(data||{}))if(/^\d{4}-\d\d-\d\d$/.test(day)){walk(record.work,day);walk(record.life,day);}
+      function walk(list,day,parent){for(const t of list||[]){if(t.id){const rows=map.get(t.id)||[];rows.push({list,t,day,parent});map.set(t.id,rows);}walk(t.children,day,t.id);}}
+      for(const [day,record] of Object.entries(data||{}))if(/^\d{4}-\d\d-\d\d$/.test(day)){walk(record.work,day,'work');walk(record.life,day,'life');}
       return map;
     };
     // Clone before removing references so input snapshots remain available for comparison.
@@ -161,9 +161,15 @@
     if([...mergedLocations.values()].some(rows=>rows.length>1)){
       result.tasks=JSON.parse(JSON.stringify(result.tasks));const left=locations(local.tasks),right=locations(remote.tasks);
       for(const [id,rows] of locations(result.tasks)){
-        if(rows.length<2)continue;const l=left.get(id)?.[0]?.day,r=right.get(id)?.[0]?.day;
-        const date=l&&r&&l!==r&&resolve?resolve(['任务迁移',id,'执行日期'],l,r):l||r;
-        const keep=rows.find(x=>x.day===date)||rows[0];
+        if(rows.length<2)continue;
+        const l=left.get(id),r=right.get(id);
+        if(l?.length>1||r?.length>1)throw Error('发现已有重复任务 ID，已停止同步，请导出备份核对。');
+        const describe=x=>x&&({day:x.day,parent:x.parent,task:x.t});
+        const a=describe(l?.[0]),b=describe(r?.[0]);
+        const chosen=a&&b&&resolve?resolve(['任务迁移',id,'日期与上级'],a,b):a||b;
+        const keep=rows.find(x=>x.day===chosen?.day&&x.parent===chosen.parent);
+        if(!keep)throw Error('任务位置存在冲突，已暂停同步');
+        keep.list[keep.list.indexOf(keep.t)]=JSON.parse(JSON.stringify(chosen.task));
         for(const item of rows)if(item!==keep)item.list.splice(item.list.indexOf(item.t),1);
       }
     }

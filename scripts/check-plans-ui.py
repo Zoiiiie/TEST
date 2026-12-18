@@ -309,6 +309,23 @@ try:
     driver.refresh()
     assert driver.execute_script("const d=PlanModel.read();return Math.round(PlanModel.goalTree(d).percent(PlanModel.store(d).yearGoals.yr))")==67
 
+    view('templates','.library-gallery')
+    driver.execute_script("const search=document.querySelector('#app input[type=search]');search.value='每周规划';search.oninput()")
+    click('预览并使用')
+    click('确认导入')
+    click('撤销本批导入')
+    driver.get(url.replace('plans.html','index.html'))
+    driver.execute_script("document.querySelector('.branch.work .group .add-branch').click()")
+    from selenium.webdriver.common.keys import Keys
+    def enter_title(text,key):
+        inp=WebDriverWait(driver,5).until(lambda d:d.execute_script("const a=document.activeElement;return a.matches('.inline-title')&&!a.readOnly?a:null"))
+        inp.send_keys(text,key)
+    enter_title('v27-parent',Keys.TAB)
+    enter_title('v27-child',Keys.ENTER)
+    enter_title('',Keys.ESCAPE)
+    driver.refresh()
+    assert driver.execute_script("return PlanModel.entries(PlanModel.read()).find(e=>e.task.title==='v27-parent').task.children.map(t=>t.title)")==['v27-child']
+    driver.get(url)
     # Keep the network boundary isolated. Exercise the real crypto, queue and revision flow.
     driver.execute_script("""
       const hex='aa'.repeat(32);
