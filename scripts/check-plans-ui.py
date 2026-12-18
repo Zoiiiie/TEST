@@ -314,6 +314,13 @@ try:
     click('预览并使用')
     click('确认导入')
     click('撤销本批导入')
+    for template,store in [('早间启动流程','habits'),('月度行动计划','subGoals'),('年度人生规划','yearGoals')]:
+        view('templates','.library-gallery')
+        driver.execute_script("const search=document.querySelector('#app input[type=search]');search.value=arguments[0];search.oninput()",template)
+        click('预览并使用')
+        click('确认导入')
+        assert driver.execute_script("return Object.values(PlanModel.store(PlanModel.read())[arguments[0]]).some(r=>r.templateBatch)",store)
+        click('撤销本批导入')
     driver.get(url.replace('plans.html','index.html'))
     driver.execute_script("document.querySelector('.branch.work .group .add-branch').click()")
     from selenium.webdriver.common.keys import Keys
@@ -325,7 +332,25 @@ try:
     enter_title('',Keys.ESCAPE)
     driver.refresh()
     assert driver.execute_script("return PlanModel.entries(PlanModel.read()).find(e=>e.task.title==='v27-parent').task.children.map(t=>t.title)")==['v27-child']
+    driver.execute_script("document.querySelector('.branch.work .group .add-branch').click()")
+    assert driver.execute_script("const a=document.activeElement;a.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true}));return a===document.activeElement")
+    enter_title('v27-second',Keys.ESCAPE)
+    driver.refresh()
+    driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=1500,height=960,deviceScaleFactor=1,mobile=False))
+    driver.execute_script("""
+      const find=name=>[...document.querySelectorAll('.inline-title')].find(t=>t.value===name).closest('.node');
+      const handle=find('v27-parent').querySelector('.grip'),target=find('v27-second');
+      target.scrollIntoView({block:'center',inline:'center'});
+      const r=target.getBoundingClientRect();
+      handle.setPointerCapture=()=>{};
+      for(const type of ['pointerdown','pointermove','pointerup'])handle.dispatchEvent(new PointerEvent(type,{pointerType:'mouse',clientX:type==='pointerdown'?0:r.right-12,clientY:r.top+15}));
+    """)
+    assert driver.execute_script("return PlanModel.entries(PlanModel.read()).find(e=>e.task.title==='v27-second').task.children[0]?.children[0]?.title")=='v27-child'
+    click('撤销移动')
+    driver.get(url.replace('plans.html','journal.html'))
+    assert '原创' in driver.find_element(By.ID,'daily-credit').text
     driver.get(url)
+
     # Keep the network boundary isolated. Exercise the real crypto, queue and revision flow.
     driver.execute_script("""
       const hex='aa'.repeat(32);

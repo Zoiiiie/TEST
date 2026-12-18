@@ -47,9 +47,10 @@ const plus=(day,n)=>new Date(Date.parse(day)+86400000*n).toISOString().slice(0,1
 function preview(c,p){
  const {form,field,M,el,db,data,today}=c,t=p.type;
  form(p.title,()=>{
- const name=field('名称','text',p.title),date=field(p.title.includes('倒排')?'交付日期':'目标日期 / 开始日','date',p.title.includes('倒排')?plus(today,7):today);
+ const name=field('名称','text',p.title),date=field(p.title.includes('倒排')?'交付日期':'目标日期 / 开始日','date',p.title.includes('倒排')?plus(today,7):t==='Y'?today.slice(0,4)+'-12-31':today);
  name.required=date.required=true;
- const category=t==='M'||t==='Y'?field('分类','text',p.cat):null;
+ const category=t==='M'||t==='Y'?field('分类','text',t==='Y'?'':p.cat):null;
+ if(t==='Y')category.placeholder='留空按各项目名称分组';
  const annual=t==='M'?field('关联年度目标','select','',{'':'不关联',...Object.fromEntries(Object.values(db.yearGoals).map(g=>[g.id,g.year+' · '+g.title]))}):null;
  const freq=t==='S'?field('打卡频率','select',/每周|家务/.test(p.title)?'week':'day',{day:'每天',week:'每周同一天',work:'工作日'}):null;
  const vision=t==='Y'?field('年度愿景（仅填入空白愿景）','textarea',''):null;
@@ -60,7 +61,7 @@ function preview(c,p){
  const on=f('导入','checkbox',true),text=f(t==='M'?'↳ 子目标':'项目','text',title);
  const day=t==='D'?f('日期','date',date.value):null;
  const group=day?field('分类','select',p.cat===categories[5]||/生活|预约/.test(title)?'life':'work',{work:'工作',life:'生活'},box):null;
- const count=category?f('目标量','number',1):null;if(count)count.min=1;
+ const count=t==='M'?f('目标量','number',1):null;if(count)count.min=1;
  return {on,text,day,group,count,i};
  });
  function dates(){
@@ -89,7 +90,7 @@ function preview(c,p){
  if(t==='M'){s.monthGoals[root]={id:root,title:name.value.trim(),date:d,month:mo,annualId:annual.value,category:category.value,mode:'average',type:'check',actual:0,target:1,...meta('root')};total++;}
  for(const {text,day,group,count,i} of selected){
  const title=text.value.trim(),id=M.uuid(),goal={id,title,date:d,category:category?.value,type:+count?.value>1?'count':'check',actual:0,target:+count?.value||1,done:false,...meta(i)};
- if(t==='Y'){s.yearGoals[id]={...goal,year};}
+ if(t==='Y'){s.yearGoals[id]={...goal,year,mode:'manual',progress:0,standard:'',category:category.value.trim()||title};}
  if(t==='M'){(s.subGoals??={})[id]={...goal,parentType:'month',parentId:root,kind:'micro',period:mo,order:i};}
  if(t==='R'){const sections=((s.years[year]??={}).templateSections??={});if(Object.hasOwn(sections,title))continue;sections[title]='';}
  if(t==='D')M.put(next,Object.assign(M.task(name.value+' · '+title),meta(i)),day.value,group.value);
@@ -97,11 +98,11 @@ function preview(c,p){
  total++;
  }
  if(!total)fail('所选项目已经存在');
- if(vision?.value.trim()){const y=s.years[year]??={};if(!y.life)y.life=vision.value.trim();}
+ if(vision?.value.trim()){const y=s.years[year]??={};if(!y.life)y.life=vision.value.trim();else fail('已有年度愿景，请清空预览中的愿景后导入，原文将保留。');}
  (s.templateBatches??={})[batch]={id:batch,title:name.value,total};
  const before=M.read();Object.assign(data,next);
  queueMicrotask(()=>{
- if(!M.store(M.read()).templateBatches?.[batch])return;
+ if(!M.store(M.read()).templateBatches?.[batch]){for(const k of Object.keys(data))delete data[k];Object.assign(data,before);return;}
  undo={before,after:localStorage.getItem(key),total};
  if(category||t==='R')PlanPeriod.select(t==='M'?'month':'year');
  c.setMonth(selected[0].day?.value.slice(0,7)||mo);c.go(t==='S'?'sops':t==='D'?'board':'plans');

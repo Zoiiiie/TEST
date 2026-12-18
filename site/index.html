@@ -227,6 +227,7 @@ function itemTree(item, siblings, counts, path='') {
   title.oncompositionend=()=>{composing=false;commitTitle();};
   function commitTitle(){
     if(!title.value.trim()||composing)return false;
+    if(!CSS.supports('field-sizing','content')){title.style.height='auto';title.style.height=title.scrollHeight+'px';}
     if(placeholder?.item===item){
       const {index,after}=placeholder,order=chronological(siblings);
       siblings.splice(index,0,item);
@@ -240,6 +241,7 @@ function itemTree(item, siblings, counts, path='') {
     return save(false);
   }
   title.oninput=()=>{commitTitle();};
+  if(!CSS.supports('field-sizing','content'))requestAnimationFrame(()=>title.style.height=title.scrollHeight+'px');
   title.onblur=()=>{
     title.readOnly=true;
     if(placeholder?.item===item&&!title.value.trim()){placeholder=null;tree.remove();}
@@ -370,7 +372,7 @@ function attachLightMode(date,summary,canvas){
 }
 function archiveAction(date){
   const raw=reflections[date]||{};
-  const hasDay=Object.keys(raw).some(k=>!['journal','notionSnapshot','focus'].includes(k));
+  const hasDay=Object.keys(raw).some(k=>!['journal','notionSnapshot','lineSnapshot','focus'].includes(k));
   if(!hasDay&&!reflections._growth)return document.createDocumentFragment();
   const panel=element('details','legacy-archive');panel.append(element('summary','','历史练习归档'));
   function exportRecord(label,record,filename){return button(label,'btn',()=>{

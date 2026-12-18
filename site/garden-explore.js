@@ -87,6 +87,8 @@
  const [meaning,example]=hints[q.id];
  hint.append(node('summary','这道题是什么意思？'),node('p',meaning),node('p','举个例子，'+example));
  if(q.opts)hint.append(node('small','只算过去四周里有机会这样做的场合。例如遇到 4 次、做过 2 次，可选“约一半”。没遇到可选“没有机会／不确定”。'));
+ if(!q.opts)hint.append(node('p',q.id.startsWith('v')?'如果两样都想要，想象这周只能先得到一种。缺少哪一种会让你更想放弃这件事？更舍不得放下的那项，可以选为当前偏好。':'两种做法都用过时，回想最近三次没人规定做法的场合。哪一种通常先发生？比如两次先做 A、一次先做 B，可以选“稍微偏向 A”。'));
+ hint.append(node('small',q.opts?'只想到一次经历时，按那次回答也可以。记不清发生过几次，可以先跳过。':'两边吸引力相近，选“两者差不多”。想不出类似经历，选“不确定／不适用”。'));
  host.append(hint);
  function next(){if(index+1<list.length)index++;else screen='modules';keep();}
  (q.opts||['明显偏向 A','稍微偏向 A','两者差不多','稍微偏向 B','明显偏向 B','不确定／不适用']).forEach((s,i)=>{const b=btn(s,()=>{a[q.id]=i;next();});b.setAttribute('aria-pressed',a[q.id]===i);host.append(b);});host.append(btn('跳过',next),btn('上一题',()=>{index=Math.max(0,index-1);draw();}),btn('暂存并返回模块',()=>{screen='modules';keep();}));return;}
