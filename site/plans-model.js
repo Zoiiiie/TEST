@@ -43,5 +43,34 @@
   function labelFor(t,d){return d[meta]?.plans?.[t.planId]?.title||'';}
   function progress(d,p){if(p.progressMode==='manual')return '手动 '+(p.progress||0)+'%';const list=byPlan(d,p.id).filter(x=>!['archived','cancel'].includes(status(x.task))&&(!x.task.sopInstance||x.task.countProgress));
     return list.length?'任务 '+list.filter(x=>x.task.done).length+'/'+list.length+' · '+Math.round(100*list.filter(x=>x.task.done).length/list.length)+'%':'尚未拆分任务';}
-  window.PlanModel={read,readWithTaskIds,write,store,task,entries,status,change,put,schedule,applies,ensureDate,makeInstance,cancelInstance,byPlan,labelFor,progress,uuid,today};
+    function rootGoal(data,id){
+    const db=store(data);
+    let g=db.subGoals?.[id];
+    for(let depth=0;g&&depth<2;depth++){
+      id=g.parentId;g=db.subGoals?.[id];
+    }
+    return db.monthGoals?.[id]||db.yearGoals?.[id];
+  }
+  function goalTree(data){
+    const db=store(data),sub=db.subGoals??={},months=Object.values(db.monthGoals||{});
+    const execution=new Set(entries(data).filter(e=>e.task.done&&!['archived','cancel'].includes(e.task.boardStatus)).map(e=>e.task.goalRef));
+    const children=g=>[...months.filter(v=>v.annualId===g.id),...Object.values(sub).filter(v=>v.parentId===g.id).sort((a,b)=>a.order-b.order)];
+    const valid=g=>children(g).filter(v=>!v.archived&&!v.cancelled);
+    function percent(g,depth=0){
+      if(depth>3)return null;
+      if(g.mode==='average'||g.mode==='linked'){
+        const list=valid(g).filter(v=>g.mode==='average'||v.month);
+        if(!list.length)return null;
+        return list.reduce((sum,v)=>{
+          const p=percent(v,depth+1);
+          return sum+(g.mode==='linked'?(p===100?100:0):p||0);
+        },0)/list.length;
+      }
+      if(g.year)return Number(g.progress||0);
+      if(g.type==='count')return Math.min(100,Math.max(0,100*Number(g.actual||0)/Number(g.target||1)));
+      return g.done||execution.has(g.id)?100:0;
+    }
+    return {sub,children,valid,percent};
+  }
+  window.PlanModel={rootGoal,goalTree,read,readWithTaskIds,write,store,task,entries,status,change,put,schedule,applies,ensureDate,makeInstance,cancelInstance,byPlan,labelFor,progress,uuid,today};
 })();

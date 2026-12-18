@@ -19,6 +19,12 @@
       return fn.call(this,k,...args);
     };
   }
+  const originalTasks=localStorage.getItem('daily-task-map-v1');
+  const backup='daily-task-map-v26-before';
+  if(originalTasks&&!localStorage.getItem(backup)){
+    try{localStorage.setItem(backup,originalTasks);}
+    catch{window.flowBackupFailed=true;}
+  }
   window.addEventListener('storage',e=>{
     if(e.key===user){location.reload();return;}
     if(!prefix||!e.key?.startsWith(prefix))return;

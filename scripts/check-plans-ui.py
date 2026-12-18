@@ -224,6 +224,50 @@ try:
         driver.refresh()
         assert driver.execute_script("return JSON.parse(localStorage.getItem('daily-task-map-reflections-v1')||'{}').day?.journal") == expected
 
+    driver.get(root+'/index.html')
+    driver.execute_script("""
+      const data=PlanModel.read(),t=PlanModel.task('接续验收');
+      t.id='root26';t.time='09:30';
+      t.children=[{...PlanModel.task('完成部分'),done:true},PlanModel.task('继续部分')];
+      PlanModel.put(data,t,'2025-12-16','life');PlanModel.write(data);
+      localStorage.setItem('daily-map-selected-date-v1','2025-12-16')
+    """)
+    driver.refresh()
+    driver.execute_script("document.querySelector('[data-execution=root26] .edit-node').click();window.confirm=()=>true;document.querySelector('#restart-task').click()")
+    assert driver.execute_script("""
+      const d=PlanModel.read(),run=d[PlanModel.today()].life.find(x=>x.sourceId==='root26');
+      return run.children.length===1&&run.children[0].title==='继续部分'&&!run.time&&d['2025-12-16'].life[0].children.length===2&&!d['2025-12-17'];
+    """)
+    driver.refresh()
+    assert driver.execute_script("return !!document.querySelector('[data-execution^=\"run:root26\"]')")
+    driver.execute_script("""
+      const data=PlanModel.read(),db=PlanModel.store(data);
+      const month=PlanModel.today().slice(0,7);
+      db.yearGoals={yr:{id:'yr',year:month.slice(0,4),title:'年度验收',mode:'average'}};
+      db.monthGoals.mo={id:'mo',month,title:'月度验收',annualId:'yr',mode:'average'};
+      db.subGoals={};
+      for(let i=1;i<=2;i++){
+        const parentId='s'+i;
+        db.subGoals[parentId]={id:parentId,title:parentId,parentId:'mo',kind:'stage',mode:'average'};
+        for(let j=1;j<=3;j++){
+          const id=parentId+j;
+          db.subGoals[id]={id,parentId,title:id,kind:'micro',type:'check',done:j<=i};
+        }
+      }
+      PlanModel.write(data);
+    """)
+    driver.get(root+'/plans.html#plans')
+    assert driver.execute_script("const d=PlanModel.read();return PlanModel.goalTree(d).percent(PlanModel.store(d).yearGoals.yr)") == 50
+    driver.execute_script("""
+      const card=[...document.querySelectorAll('.goal-board article')].find(x=>x.textContent.includes('月度验收'));
+      const line=[...card.querySelectorAll('.goal-line')].find(x=>x.querySelector('strong')?.textContent==='s12');
+      [...line.querySelectorAll('button')].find(x=>x.textContent==='加入待办').click()
+    """)
+    WebDriverWait(driver,6).until(lambda d:d.find_elements(By.CSS_SELECTOR,'[data-execution^="run:goal-s12"]'))
+    driver.execute_script("document.querySelector('[data-execution^=\"run:goal-s12\"] input[type=checkbox]').click()")
+    driver.refresh()
+    assert driver.execute_script("const d=PlanModel.read();return Math.round(PlanModel.goalTree(d).percent(PlanModel.store(d).yearGoals.yr))")==67
+
     # Keep the network boundary isolated. Exercise the real crypto, queue and revision flow.
     driver.execute_script("""
       const hex='aa'.repeat(32);

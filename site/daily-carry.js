@@ -1,6 +1,6 @@
 (()=>{
   const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
-  const open=t=>!t.done&&!['cancel','archived','done'].includes(t.boardStatus);
+  const open=t=>!Object.keys(t.continuedTo||{}).length&&!t.done&&!['cancel','archived','done'].includes(t.boardStatus);
   function eligible(t){return open(t)&&!t.sopInstance&&!t.due&&!t.deadline&&!t.fixedDate&&!t.endDate&&(t.children||[]).every(eligibleChild);}
   function eligibleChild(t){return !t.sopInstance&&!t.due&&!t.deadline&&!t.fixedDate&&!t.endDate&&(t.children||[]).every(eligibleChild);}
   function move(data,e,to,automatic=false){
